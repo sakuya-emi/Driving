@@ -186,11 +186,12 @@ footer a { color: inherit; margin-left: 5px; }
   .toolbar button { padding-inline: 6px; font-size: 10px; }
 }
 
-.cockpit { touch-action: none; overscroll-behavior: none; -webkit-touch-callout: none; }
+.cockpit { touch-action: none; overscroll-behavior: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .enter-play {
   position: fixed; inset: 0; z-index: 10; border: 0; border-radius: 0; width: 100%; height: 100%;
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
   background: #1c1723cf; color: #fff4ea; touch-action: manipulation;
+  -webkit-appearance: none; appearance: none; -webkit-tap-highlight-color: transparent;
 }
 .enter-play > span { font-size: clamp(25px, 5vw, 50px); letter-spacing: .09em; }
 .enter-play > strong { padding: 8px 16px; border: 1px solid #ffd295; border-radius: 7px; color: #ffd295; font-size: 16px; }
