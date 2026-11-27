@@ -1,0 +1,19 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": [
+      "ES2022"
+    ],
+    "types": [],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "strict": true,
+    "noEmit": true
+  },
+  "include": [
+    "src/physics/**/*.ts"
+  ],
+  "exclude": [
+    "src/physics/**/*.test.ts"
+  ]
+}

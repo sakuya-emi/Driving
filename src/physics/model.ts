@@ -1,0 +1,70 @@
+import { parameters as p, RPM_TO_RAD_PER_SECOND } from "./parameters";
+import type { DriverInput, Gear } from "./types";
+
+export function unit(value: number): number {
+  if (!Number.isFinite(value)) throw new RangeError("Pedal input must be finite");
+  return Math.max(0, Math.min(1, value));
+}
+
+export function engineTorque(speed: number, throttle: number): number {
+  const rpm = speed / RPM_TO_RAD_PER_SECOND;
+  const curve = p.engine.fullThrottle;
+  let fullTorque: number = curve[curve.length - 1][1];
+  for (let i = 1; i < curve.length; i++) {
+    const [upperRpm, upperTorque] = curve[i];
+    if (rpm <= upperRpm) {
+      const [lowerRpm, lowerTorque] = curve[i - 1];
+      const fraction = Math.max(0, (rpm - lowerRpm) / (upperRpm - lowerRpm));
+      fullTorque = lowerTorque + fraction * (upperTorque - lowerTorque);
+      break;
+    }
+  }
+  const loss = p.engine.lossConstant + p.engine.lossSlope * speed;
+  const idleSpeed = p.engine.idleRpm * RPM_TO_RAD_PER_SECOND;
+  const idleCorrection = (loss + p.engine.idleGain * (idleSpeed - speed)) *
+    (1 - unit(throttle / p.engine.idleThrottleFade));
+  const idle = Math.min(p.engine.idleTorqueLimit, Math.max(0, idleCorrection));
+  return throttle * fullTorque - (1 - throttle) * loss + idle;
+}
+
+export function clutchCapacity(pedal: number) {
+  const travel = (p.clutch.bitePedal - pedal) /
+    (p.clutch.bitePedal - p.clutch.fullClampPedal);
+  const clampForce = p.clutch.maxClampForce * unit(travel) ** p.clutch.clampExponent;
+  const normalMoment = clampForce * p.clutch.effectiveRadius * p.clutch.frictionFaces;
+  return {
+    dynamic: p.clutch.dynamicFriction * normalMoment,
+    static: p.clutch.staticFriction * normalMoment,
+  };
+}
+
+export function transmissionRatio(gear: Gear): number {
+  return gear === 0 ? 0 : p.drivetrain.ratios[gear] * p.drivetrain.finalDrive;
+}
+
+export function efficiencyFactor(torque: number): number {
+  return torque < 0 ? 1 / p.drivetrain.efficiency : p.drivetrain.efficiency;
+}
+
+export function wheelTorque(clutchTorque: number, ratio: number): number {
+  return clutchTorque * ratio * efficiencyFactor(clutchTorque);
+}
+
+export function roadLoad(speed: number, input: DriverInput) {
+  if (!Number.isFinite(input.grade)) throw new RangeError("Grade must be finite");
+  const angle = Math.atan(input.grade);
+  const weight = p.vehicle.mass * p.vehicle.gravity;
+  const drag = 0.5 * p.vehicle.airDensity * p.vehicle.dragArea * speed * Math.abs(speed);
+  return {
+    force: -weight * Math.sin(angle) - drag,
+    resistance: weight * Math.cos(angle) * p.vehicle.rollingCoefficient +
+      p.vehicle.footBrakeForce * unit(input.brake) +
+      p.vehicle.handBrakeForce * unit(input.handbrake),
+  };
+}
+
+/** Coulomb resistance opposes motion or balances the applied force at rest. */
+export function netForce(speed: number, force: number, resistance: number): number {
+  if (speed !== 0) return force - Math.sign(speed) * resistance;
+  return Math.sign(force) * Math.max(0, Math.abs(force) - resistance);
+}
