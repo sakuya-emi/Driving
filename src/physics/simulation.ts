@@ -1,25 +1,29 @@
-import { clutchCapacity, efficiencyFactor, engineTorque, netForce, roadLoad,
+import { canShift, clutchCapacity, efficiencyFactor, engineTorque, netForce, roadLoad,
   transmissionRatio, unit, wheelTorque } from "./model";
 import { FIXED_DT, parameters as p, RPM_TO_RAD_PER_SECOND } from "./parameters";
-import type { DriverInput, SimulationState } from "./types";
+import type { DriverInput, Gear, SimulationState } from "./types";
 
-export function initialState({ speed = 0, rpm = p.engine.idleRpm }: {
+export function initialState({ speed = 0, rpm = p.engine.idleRpm, gear = 0 }: {
   speed?: number;
   rpm?: number;
+  gear?: Gear;
 } = {}): SimulationState {
   if (!Number.isFinite(speed) || !Number.isFinite(rpm) || rpm < 0) {
     throw new RangeError("Initial speed must be finite and rpm must be finite and nonnegative");
   }
   return {
-    tick: 0, gear: 0, engineMode: rpm === 0 ? "stalled" : "running", clutchMode: "slipping",
-    engineSpeed: rpm * RPM_TO_RAD_PER_SECOND, transmissionSpeed: null, speed, lowRpmTicks: 0,
+    tick: 0, gear, gearRejected: false, engineMode: rpm === 0 ? "stalled" : "running", clutchMode: "disconnected",
+    engineSpeed: rpm * RPM_TO_RAD_PER_SECOND,
+    transmissionSpeed: gear === 0 ? null : speed * transmissionRatio(gear) / p.vehicle.tireRadius, speed, lowRpmTicks: 0,
     starterPressed: false, clutchTorque: 0, wheelTorque: 0, slipEnergy: 0,
   };
 }
 
 /** Advances exactly one 1/240 second tick. Keep input sequences indexed by tick. */
 export function step(state: SimulationState, input: DriverInput): SimulationState {
-  const ratio = transmissionRatio(input.gear);
+  const gearRejected = !canShift(state.gear, input.gear, input.clutch);
+  const gear = gearRejected ? state.gear : input.gear;
+  const ratio = transmissionRatio(gear);
   const { tireRadius } = p.vehicle;
   const k = ratio / tireRadius;
   const mass = p.vehicle.mass + p.drivetrain.wheelInertia / tireRadius ** 2 +
@@ -30,7 +34,7 @@ export function step(state: SimulationState, input: DriverInput): SimulationStat
   let engineSpeed = state.engineSpeed;
   let speed = state.speed;
   let engineMode = state.engineMode;
-  let clutchMode = coupled && input.gear === state.gear ? state.clutchMode : "slipping";
+  let clutchMode = coupled && gear === state.gear ? state.clutchMode : "slipping";
   let lowRpmTicks = state.lowRpmTicks;
   let clutchTorque = 0;
   let slipEnergy = state.slipEnergy;
@@ -125,9 +129,10 @@ export function step(state: SimulationState, input: DriverInput): SimulationStat
 
   return {
     tick: state.tick + 1,
-    gear: input.gear,
+    gear,
+    gearRejected,
     engineMode,
-    clutchMode,
+    clutchMode: coupled ? clutchMode : "disconnected",
     engineSpeed,
     transmissionSpeed: ratio === 0 ? null : k * speed,
     speed,

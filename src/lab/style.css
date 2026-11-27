@@ -41,7 +41,6 @@ h2 { margin: 0; font-size: 16px; letter-spacing: .01em; }
 .status { padding: 4px 8px; background: #edf1ec; color: #3a5849; border-radius: 5px; font-size: 11px; font-weight: 700; }
 .status[data-mode="slipping"] { background: #fff0de; color: #863d20; }
 .status[data-mode="locked"] { background: #dff2e6; color: #11563f; }
-.status[data-mode="stalled"] { background: #fce4e2; color: #962e2e; }
 .schematic { background: #f1f6ef; border-radius: 10px; margin-top: 12px; padding: 14px 7px 7px; overflow: hidden; }
 .schematic svg { display: block; width: 100%; height: auto; }
 .shaft { stroke: #aec2b6; stroke-width: 6; fill: none; }
@@ -71,19 +70,12 @@ h2 { margin: 0; font-size: 16px; letter-spacing: .01em; }
 .secondary { background: #fff; color: #254639; border-color: #cbd8cc; }
 .secondary:hover, .secondary[aria-pressed="true"] { background: #ebf4ec; }
 .small { min-height: 33px; padding: 5px 9px; }
-.gear-field { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; margin-top: 12px; }
 .controls label, .exercise label { color: #29483b; font-size: 12px; font-weight: 700; }
 select { width: 100%; min-height: 38px; padding: 6px 8px; color: #19372b; background: #f6f8f4; border: 1px solid #d5dfd4; border-radius: 7px; font-size: 13px; }
 .pedals { display: grid; gap: 7px; margin: 14px 0 10px; }
-.pedals label { display: flex; justify-content: space-between; }
-.pedals output { color: var(--green); font-variant-numeric: tabular-nums; }
-.pedals input { display: block; width: 100%; margin: 0; min-height: 25px; }
 .pedals small { display: flex; justify-content: space-between; color: var(--muted); font-size: 10px; }
 input { accent-color: var(--green); }
-.switches { display: flex; gap: 4px 10px; flex-wrap: wrap; margin: 0 0 10px; }
-.switches label { display: flex; min-height: 27px; align-items: center; }
-.switches input { width: 16px; height: 16px; margin-inline: 0 4px; }
-.control-buttons { display: grid; grid-template-columns: 1.1fr 1fr; gap: 6px; }
+.control-buttons { display: grid; grid-template-columns: repeat(3, minmax(0, auto)); gap: 6px; }
 .message { margin: 7px 0 0; font-size: 11px; color: var(--muted); }
 .message:empty { display: none; }
 .exercise p { margin: 6px 0 10px; color: var(--muted); font-size: 12px; line-height: 1.6; }
@@ -111,4 +103,97 @@ footer { font-size: 11px; line-height: 1.5; color: var(--muted); margin: 16px 0 
   .metrics dt { font-size: 10px; }
   .metrics dd { font-size: 17px; }
   .metrics div { padding-left: 5px; }
+}
+
+/* The three large controls use relative, independently captured gestures. */
+.pedals { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pedal {
+  position: relative; display: grid; align-content: space-between; gap: 6px;
+  min-height: 112px; padding: 8px 15px 8px 7px; background: #eef3ed; border: 1px solid #cfdcd0;
+  border-radius: 8px; touch-action: none; user-select: none; cursor: ns-resize;
+}
+.pedal strong { font-size: 12px; }
+.pedal strong span { display: block; font-size: 9px; color: var(--muted); }
+.pedal-value { font-size: 18px; font-weight: 750; font-variant-numeric: tabular-nums; }
+.pedal small { font-size: 9px; }
+.pedal-track { position: absolute; top: 8px; bottom: 8px; right: 6px; width: 5px; border-radius: 3px; background: #bdcfc2; }
+.pedal-fill, .bite-band { position: absolute; bottom: 0; left: 0; right: 0; }
+.pedal-fill { height: var(--pedal, 0%); background: #145f49; border-radius: 3px; }
+.bite-band { bottom: 30%; height: 20%; background: #e7a447; outline: 1px solid #825011; }
+.pedal.in-band { border-color: #b9691d; background: #fff1d6; }
+.drive-options { display: flex; flex-wrap: wrap; gap: 6px 10px; align-items: center; margin-top: 8px; }
+.shifter { display: grid; grid-template-columns: repeat(3, 27px); grid-template-areas: "one three five" "neutral neutral neutral" "two four ."; gap: 2px; }
+.shifter button { min-height: 24px; padding: 2px; border: 1px solid #cbd8cc; border-radius: 4px; background: #f6f8f4; color: #19372b; font-size: 11px; }
+.shifter button[aria-pressed="true"], .lever[aria-pressed="true"] { background: #145f49; color: white; }
+.shifter [data-gear="1"] { grid-area: one; }
+.shifter [data-gear="2"] { grid-area: two; }
+.shifter [data-gear="3"] { grid-area: three; }
+.shifter [data-gear="4"] { grid-area: four; }
+.shifter [data-gear="5"] { grid-area: five; }
+.shifter [data-gear="0"] { grid-area: neutral; }
+.slope { white-space: nowrap; }
+.lever { white-space: nowrap; }
+.clutch-inset { margin: 8px 0 0; padding: 5px 9px; background: #f1f6ef; border-radius: 8px; }
+.clutch-inset figcaption { font-weight: 700; font-size: 12px; }
+.clutch-inset svg { width: 100%; height: clamp(92px, 15vh, 135px); display: block; }
+.clutch-inset circle { fill: #b9dcc7; stroke: #315b4a; stroke-width: 2.5; }
+.clutch-inset path:not(.shaft) { stroke: #173e32; stroke-width: 3; fill: none; }
+.clutch-inset .inset-disc circle { fill: var(--disc-color, #3687c2); stroke: #243a33; }
+.clutch-inset .inset-pressure circle { fill: #c5d1d2; }
+.status, .stall { font-size: 13px; }
+.stall { color: #962e2e; background: #fce4e2; border-radius: 5px; font-weight: 800; padding: 4px 8px; }
+.clutch-inset[data-feedback="bite"] { animation: judder 145ms ease-in-out; }
+.clutch-inset[data-feedback="stall"] { animation: judder 280ms ease-in-out 2; }
+@keyframes judder { 25%, 75% { transform: translateX(2px); } 50% { transform: translateX(-2px); } }
+@media (prefers-reduced-motion: reduce) { .clutch-inset[data-feedback] { animation: none; } }
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1100px) {
+  body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); height: 100dvh; overflow: hidden; }
+  .sidebar { flex-direction: row; align-items: center; gap: 8px; padding: 3px 9px; }
+  .brand { margin: 0; gap: 4px; white-space: nowrap; }
+  .brand strong { font-size: 12px; }
+  .brand-icon { width: 21px; height: 21px; font-size: 15px; }
+  .brand small, .sidebar-footer, .page-header #introduction, .schematic, .graph-panel, footer { display: none; }
+  nav { display: flex; flex-wrap: nowrap; gap: 2px; }
+  nav button { font-size: 9px; min-height: 29px; padding: 3px; }
+  nav span { display: none; }
+  main { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; padding: 3px 8px 6px; }
+  .page-header { margin: 0 0 3px; align-items: center; }
+  .chapter-label { display: none; }
+  h1 { font-size: 16px; }
+  #sound { min-height: 27px; padding: 3px 6px; }
+  .workspace { grid-template-columns: 1.35fr 1fr; grid-template-rows: minmax(106px, 1fr) auto; gap: 4px; align-items: stretch; }
+  .instruments, .interaction { display: contents; }
+  .panel { border-radius: 7px; padding: 4px 6px; }
+  .panel-head { min-height: 20px; }
+  h2, .status, .stall { font-size: 11px; }
+  .status,.stall { padding: 2px 4px; }
+  .clutch-inset { margin-top: 2px; padding: 0 3px; }
+  .clutch-inset figcaption { font-size: 10px; }
+  .clutch-inset svg { height: clamp(37px, 17dvh, 88px); }
+  .metrics { margin: 2px 0 0; }
+  .metrics dt, .metrics small { font-size: 8px; }
+  .metrics dd { margin-top: 0; font-size: 13px; }
+  .exercise { order: 0; overflow: auto; }
+  .exercise p { margin: 2px 0; font-size: 10px; }
+  .exercise label { font-size: 10px; }
+  .exercise select, .exercise button { min-height: 24px; margin-top: 2px; padding-block: 1px; font-size: 10px; }
+  .controls { order: 1; grid-column: 1 / -1; display: grid; grid-template-columns: 1fr auto; gap: 3px 6px; }
+  .controls .panel-head { display: none; }
+  .drive-options { margin: 0; gap: 5px; grid-area: 1 / 1; flex-wrap: nowrap; }
+  .shifter { grid-template-columns: repeat(3, 29px); }
+  .shifter button { min-height: 17px; padding: 0; }
+  .slope, .lever { font-size: 10px; }
+  .lever { min-height: 33px; padding: 2px 6px; }
+  .control-buttons { grid-area: 1 / 2; align-items: center; }
+  .control-buttons button { min-height: 31px; padding: 2px 6px; font-size: 10px; }
+  .pedals { grid-area: 2 / 1 / 3 / -1; margin: 0; }
+  .pedal { min-height: clamp(66px, 24dvh, 110px); gap: 2px; }
+  .pedal strong span { display: inline; }
+  .message { grid-column: 1 / -1; margin: 0; min-height: 12px; }
+  .message:empty { display: block; }
+}
+@media (orientation: landscape) and (max-height: 400px) and (max-width: 1100px) {
+  .clutch-inset svg { height: 13dvh; }
+  .pedal { min-height: 20dvh; }
+  #watch { display: none; }
 }

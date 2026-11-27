@@ -1,10 +1,11 @@
 import "./style.css";
 import { FIXED_DT, parameters, RPM_TO_RAD_PER_SECOND, step } from "../physics";
 import type { DriverInput, Gear } from "../physics";
-import { engineTorque, transmissionRatio } from "../physics/model";
+import { canShift, clutchCapacity, engineTorque } from "../physics/model";
 import { chapters } from "./experiments";
 import { drawGraph } from "./graph";
 import type { Sample } from "./graph";
+import { bindPedals, inBiteBand } from "./pedals";
 
 function get<T extends HTMLElement = HTMLElement>(id: string): T {
   const element = document.getElementById(id);
@@ -14,13 +15,13 @@ function get<T extends HTMLElement = HTMLElement>(id: string): T {
 
 const chapterNav = get("chapters");
 const experimentSelect = get<HTMLSelectElement>("experiment");
-const gear = get<HTMLSelectElement>("gear");
+const gears = [...document.querySelectorAll<HTMLButtonElement>("[data-gear]")];
 const pedals = {
-  clutch: get<HTMLInputElement>("clutch"),
-  throttle: get<HTMLInputElement>("throttle"),
-  brake: get<HTMLInputElement>("brake"),
+  clutch: get("clutch"),
+  throttle: get("throttle"),
+  brake: get("brake"),
 };
-const handbrake = get<HTMLInputElement>("handbrake");
+const handbrake = get<HTMLButtonElement>("handbrake");
 const grade = get<HTMLInputElement>("grade");
 const play = get<HTMLButtonElement>("play");
 const demoButton = get<HTMLButtonElement>("demo");
@@ -43,7 +44,7 @@ const readings = {
 };
 let chapter = chapters[3];
 let experiment = chapter.experiments[0];
-let state = experiment.start();
+let state = experiment.start(experiment.controls(0).gear);
 let controls = experiment.controls(0);
 let demo = false;
 let running = false;
@@ -61,13 +62,8 @@ function text(element: HTMLElement, value: string) {
   if (element.textContent !== value) element.textContent = value;
 }
 
-function shaftSpeed() {
-  if (controls.gear === 0) return null;
-  return state.speed * transmissionRatio(controls.gear) / parameters.vehicle.tireRadius;
-}
-
 function record() {
-  const input = shaftSpeed();
+  const input = state.transmissionSpeed;
   const time = state.tick * FIXED_DT;
   const sample = {
     time, engine: state.engineSpeed / RPM_TO_RAD_PER_SECOND,
@@ -78,20 +74,60 @@ function record() {
   while (samples.length > 1 && samples[0].time < time - 10) samples.shift();
 }
 
+const inset = get("clutch-inset");
+const plates = [
+  document.querySelector("#inset-flywheel"),
+  document.querySelector("#inset-disc"),
+  document.querySelector("#inset-pressure"),
+];
+for (const plate of plates) {
+  if (plate) plate.innerHTML = '<circle r="32"/><circle r="8"/><path d="M0-31V-8M0 8V31M-31 0H-8M8 0H31M17-17l5-5"/>';
+}
+let heat = 0;
+let pulseUntil = 0;
+let pitchOffset = 0;
+let inBand = false;
+
+function feedback(kind: "bite" | "stall" | "gear") {
+  if (typeof navigator.vibrate === "function") {
+    navigator.vibrate(kind === "bite" ? 24 : kind === "stall" ? [45, 35, 65] : [24, 24, 24]);
+  }
+  pitchOffset = kind === "bite" ? -16 : kind === "stall" ? -32 : 60;
+  pulseUntil = performance.now() + (kind === "bite" ? 155 : 300);
+  inset.dataset.feedback = "";
+  void inset.offsetWidth;
+  inset.dataset.feedback = kind;
+  if (audio && audible) {
+    const { context, oscillator, gain } = audio;
+    const now = context.currentTime;
+    oscillator.frequency.setTargetAtTime(kind === "gear" ? 90 : 54, now, 0.035);
+    gain.gain.setValueAtTime(0.04, now);
+    gain.gain.setTargetAtTime(0, now + 0.1, 0.045);
+  }
+}
+
+function updateBite() {
+  const next = inBiteBand(controls.clutch);
+  if (next && !inBand) feedback("bite");
+  inBand = next;
+}
+
 function updateControls() {
-  gear.value = String(controls.gear);
+  for (const button of gears) button.setAttribute("aria-pressed", String(Number(button.dataset.gear) === controls.gear));
   for (const name of Object.keys(pedals) as (keyof typeof pedals)[]) {
-    const percent = Math.round(controls[name] * 100);
-    pedals[name].value = String(percent);
+    const percent = Math.round((name === "clutch" ? 1 - controls.clutch : controls[name]) * 100);
+    pedals[name].style.setProperty("--pedal", `${percent}%`);
+    pedals[name].setAttribute("aria-valuenow", String(percent));
     text(get(`${name}-value`), `${percent}%`);
   }
-  handbrake.checked = controls.handbrake > 0;
+  pedals.clutch.classList.toggle("in-band", inBand);
+  handbrake.setAttribute("aria-pressed", String(controls.handbrake > 0));
   grade.checked = controls.grade > 0;
 }
 
 function render() {
   const rpm = state.engineSpeed / RPM_TO_RAD_PER_SECOND;
-  const inputSpeed = shaftSpeed();
+  const inputSpeed = state.transmissionSpeed;
   text(readings.rpm, format.format(Math.round(rpm)));
   text(readings.speed, digits.format(Math.abs(state.speed) < 0.05 / 3.6 ? 0 : state.speed * 3.6));
   text(readings.torque, format.format(Math.round(state.wheelTorque) || 0));
@@ -110,24 +146,38 @@ function render() {
     text(readings.comparison, difference);
   }
 
-  const mode = state.engineMode === "stalled" ? "stalled" :
-    controls.gear === 0 || controls.clutch >= parameters.clutch.bitePedal ? "open" : state.clutchMode;
+  const mode = state.clutchMode;
   status.dataset.mode = mode;
-  text(status, { stalled: "エンスト", open: "動力を遮断", locked: "同期ロック", slipping: "クラッチ滑り" }[mode]);
+  text(status, { disconnected: "切断", locked: "同期", slipping: "半クラッチ（滑り中）" }[mode]);
+  get("stall").hidden = state.engineMode !== "stalled";
   text(play, running ? "一時停止" : state.tick > 0 ? "操作を再開" : "操作を開始");
   text(demoButton, demo && running ? "↻ お手本を最初から" : "▷ お手本を再生");
 
-  const plateOffset = mode === "locked" ? -13 : -11 * (1 - controls.clutch);
+  const plateOffset = mode === "disconnected" ? -11 * (1 - controls.clutch) : -13;
   clutchDisc?.setAttribute("transform", `translate(${plateOffset} 0)`);
   const move = !reducedMotion.matches;
   engineRotor?.setAttribute("transform", `rotate(${move ? engineAngle : 0} 88 55)`);
   gearRotor?.setAttribute("transform", `rotate(${move ? inputAngle : 0} 378 51)`);
   wheelRotor?.setAttribute("transform", `rotate(${move ? wheelAngle : 0} 557 55)`);
+  // The cutaway exaggerates clearance so it remains legible on a phone.
+  const clearance = 10 + 60 * Math.max(0, (controls.clutch - parameters.clutch.bitePedal) /
+    (1 - parameters.clutch.bitePedal));
+  const positions = [160 - clearance, 160, 160 + clearance];
+  for (const [index, plate] of plates.entries()) {
+    const angle = index === 1 ? inputAngle : engineAngle;
+    plate?.setAttribute("transform", `translate(${positions[index]} 52) scale(.37 1) rotate(${move ? angle : 0})`);
+  }
+  const ramp = heat < 0.5 ? [[54, 135, 194], [223, 133, 40]] : [[223, 133, 40], [187, 44, 40]];
+  const blend = (heat * 2) % 1 || (heat === 1 ? 1 : 0);
+  const color = ramp[0].map((start, channel) => Math.round(start + (ramp[1][channel] - start) * blend));
+  inset.style.setProperty("--disc-color", `rgb(${color.join(", ")})`);
 
   drawGraph(graph, samples);
   if (audio) {
     const now = audio.context.currentTime;
-    audio.oscillator.frequency.setTargetAtTime(40 + rpm / 25, now, 0.04);
+    const pulse = performance.now() < pulseUntil;
+    if (pulse && (!running || state.engineMode === "stalled")) return;
+    audio.oscillator.frequency.setTargetAtTime(Math.max(22, 40 + rpm / 25 + (pulse ? pitchOffset : 0)), now, 0.04);
     const lowRpm = state.lowRpmTicks > 0 && Math.floor(state.tick / 16) % 2 === 0;
     audio.gain.gain.setTargetAtTime(
       audible && running && state.engineMode === "running" ? (lowRpm ? 0.015 : 0.045) : 0,
@@ -143,12 +193,14 @@ function reset() {
   cancelAnimationFrame(scheduledFrame);
   scheduledFrame = 0;
   remainder = 0;
-  engineAngle = inputAngle = wheelAngle = 0;
-  state = experiment.start();
+  engineAngle = inputAngle = wheelAngle = heat = pulseUntil = 0;
+  inset.dataset.feedback = "";
+  const setup = experiment.controls(0);
+  state = experiment.start(setup.gear);
   // Demos set their own commands on play. Manual experiments start disengaged
   // when stopped, with the parking brake holding a hill scenario.
-  const setup = experiment.controls(0);
   controls = state.speed === 0 ? { ...setup, throttle: 0, clutch: 1 } : setup;
+  inBand = inBiteBand(controls.clutch);
   message.textContent = "";
   takeaway.hidden = true;
   samples.length = 0;
@@ -164,7 +216,13 @@ function frame(now: number) {
   previousFrame = now;
   while (remainder >= FIXED_DT && running) {
     if (demo) controls = experiment.controls(state.tick);
+    updateBite();
+    const before = state;
     state = step(state, controls);
+    if (before.engineMode !== "stalled" && state.engineMode === "stalled") feedback("stall");
+    const slipPower = (state.slipEnergy - before.slipEnergy) / FIXED_DT;
+    heat = Math.min(1, heat * Math.exp(-FIXED_DT / 2) + slipPower * FIXED_DT / 6000);
+
     engineAngle = (engineAngle + state.engineSpeed * FIXED_DT * 8) % 360;
     inputAngle = (inputAngle + (state.transmissionSpeed ?? 0) * FIXED_DT * 8) % 360;
     wheelAngle = (wheelAngle + state.speed / parameters.vehicle.tireRadius * FIXED_DT * 25) % 360;
@@ -177,7 +235,7 @@ function frame(now: number) {
       takeaway.hidden = false;
     }
   }
-  if (demo || !takeaway.hidden) updateControls();
+  updateControls();
   render();
   if (running) scheduledFrame = requestAnimationFrame(frame);
 }
@@ -239,35 +297,57 @@ demoButton.addEventListener("click", () => {
   run();
 });
 
-function editControls() {
+function editControls(update: Partial<DriverInput>) {
   demo = false;
   takeaway.hidden = true;
   message.textContent = "";
-  controls = {
-    gear: Number(gear.value) as Gear,
-    clutch: pedals.clutch.valueAsNumber / 100,
-    throttle: pedals.throttle.valueAsNumber / 100,
-    brake: pedals.brake.valueAsNumber / 100,
-    handbrake: Number(handbrake.checked),
-    grade: grade.checked ? 0.1 : 0,
-    starter: false,
-  };
-  for (const name of Object.keys(pedals) as (keyof typeof pedals)[]) {
-    text(get(`${name}-value`), `${pedals[name].value}%`);
-  }
+  controls = { ...controls, ...update };
+  updateBite();
   if (!running) record();
+  updateControls();
   render();
 }
-for (const control of [gear, ...Object.values(pedals), handbrake, grade]) {
-  control.addEventListener("input", editControls);
+
+bindPedals(pedals, () => controls, (name, value) => editControls({ [name]: value }));
+for (const button of gears) {
+  button.addEventListener("click", () => {
+    const requested = Number(button.dataset.gear) as Gear;
+    if (requested === state.gear) return;
+    if (!canShift(state.gear, requested, controls.clutch)) {
+      text(message, "ギア鳴り：クラッチを切るか、Nを経由して変速してください。");
+      feedback("gear");
+      return;
+    }
+    // Apply the command at a tick even while paused, so the next shift sees
+    // the actual gear. Neutral is an allowed intermediate state.
+    editControls({ gear: requested });
+    state = step(state, controls);
+    record();
+    render();
+  });
 }
+handbrake.addEventListener("click", () => editControls({ handbrake: Number(controls.handbrake === 0) }));
+grade.addEventListener("change", () => editControls({ grade: grade.checked ? 0.1 : 0 }));
+document.addEventListener("keydown", event => {
+  if (event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
+      (event.target instanceof Element && event.target.closest("button, select, input, [role=slider]"))) return;
+  const keys: Record<string, [keyof Pick<DriverInput, "clutch" | "throttle" | "brake">, number]> = {
+    q: ["clutch", 0.04], a: ["clutch", -0.04],
+    e: ["throttle", 0.04], d: ["throttle", -0.04],
+    w: ["brake", 0.04], s: ["brake", -0.04],
+  };
+  const binding = keys[event.key.toLowerCase()];
+  if (!binding) return;
+  const [name, delta] = binding;
+  editControls({ [name]: Math.max(0, Math.min(1, controls[name] + delta)) });
+});
 
 get("starter").addEventListener("click", () => {
   if (state.engineMode === "running") {
     text(message, "エンジンはすでに回っています。");
     return;
   }
-  if (controls.gear !== 0 && controls.clutch < parameters.clutch.bitePedal) {
+  if (controls.gear !== 0 && clutchCapacity(controls.clutch).static > 0) {
     text(message, "クラッチを踏むか、ニュートラルにして始動してください。");
     return;
   }

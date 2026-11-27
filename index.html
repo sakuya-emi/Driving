@@ -22,7 +22,7 @@
       <div class="workspace">
         <div class="instruments">
           <section class="panel" aria-labelledby="diagram-title">
-            <div class="panel-head"><h2 id="diagram-title">駆動のしくみ</h2><span id="status" class="status" role="status"></span></div>
+            <div class="panel-head"><h2 id="diagram-title">駆動のしくみ</h2><span id="status" class="status" role="status"></span><span id="stall" class="stall" role="status" hidden>エンスト</span></div>
             <div class="schematic">
               <svg id="drivetrain" viewBox="0 0 620 132" role="img" aria-label="エンジンからクラッチ、変速機、車輪までの模式図">
                 <path d="M110 55H245M277 55H446M490 55H544" class="shaft"/>
@@ -40,6 +40,20 @@
                 <g class="svg-labels" text-anchor="middle"><text x="88" y="121">エンジン</text><text x="261" y="121">クラッチ</text><text x="387" y="121">変速機</text><text x="557" y="121">駆動輪</text></g>
               </svg>
             </div>
+            <figure id="clutch-inset" class="clutch-inset">
+              <figcaption>クラッチの中</figcaption>
+              <svg viewBox="0 0 328 116" role="img" aria-label="フライホイール、クラッチディスク、プレッシャープレートの断面">
+                <path d="M23 52H305" class="shaft"/>
+                <g id="inset-flywheel" class="inset-flywheel"></g>
+                <g id="inset-disc" class="inset-disc"></g>
+                <g id="inset-pressure" class="inset-pressure"></g>
+                <g class="svg-labels" text-anchor="middle">
+                  <text x="67" y="111">フライホイール</text>
+                  <text x="164" y="111">ディスク</text>
+                  <text x="259" y="111">押圧板</text>
+                </g>
+              </svg>
+            </figure>
             <dl class="metrics">
               <div><dt>エンジン回転</dt><dd><span id="rpm">800</span> <small>rpm</small></dd></div>
               <div><dt>車速</dt><dd><span id="speed">0.0</span> <small>km/h</small></dd></div>
@@ -56,15 +70,37 @@
         </div>
         <div class="interaction">
           <section class="panel controls" aria-labelledby="controls-title">
-            <div class="panel-head"><h2 id="controls-title">操作パネル</h2><button type="button" class="button small secondary" id="reset">リセット</button></div>
-            <div class="gear-field"><label for="gear">ギア</label><select id="gear"><option value="0">N　ニュートラル</option><option value="1">1 速</option><option value="2">2 速</option><option value="3">3 速</option><option value="4">4 速</option><option value="5">5 速</option></select></div>
-            <div class="pedals">
-              <div><label for="clutch">クラッチ <output id="clutch-value" for="clutch">100%</output></label><input id="clutch" type="range" min="0" max="100" value="100" /><small>0% 離す <span>100% 踏む</span></small></div>
-              <div><label for="throttle">アクセル <output id="throttle-value" for="throttle">0%</output></label><input id="throttle" type="range" min="0" max="100" value="0" /></div>
-              <div><label for="brake">フットブレーキ <output id="brake-value" for="brake">0%</output></label><input id="brake" type="range" min="0" max="100" value="0" /></div>
+            <div class="panel-head"><h2 id="controls-title">操作パネル</h2></div>
+            <div class="drive-options">
+              <div class="shifter" role="group" aria-label="変速 Hパターン">
+                <button type="button" data-gear="1" aria-label="1速">1</button>
+                <button type="button" data-gear="3" aria-label="3速">3</button>
+                <button type="button" data-gear="5" aria-label="5速">5</button>
+                <button type="button" data-gear="0" aria-label="ニュートラル">N</button>
+                <button type="button" data-gear="2" aria-label="2速">2</button>
+                <button type="button" data-gear="4" aria-label="4速">4</button>
+              </div>
+              <label class="slope"><input type="checkbox" id="grade" /> 10%の坂</label>
+              <button type="button" class="button secondary lever" id="handbrake" aria-pressed="false">ハンドブレーキ</button>
             </div>
-            <div class="switches"><label><input type="checkbox" id="handbrake" /> ハンドブレーキ</label><label><input type="checkbox" id="grade" /> 10%の上り坂</label></div>
-            <div class="control-buttons"><button type="button" class="button primary" id="play">操作を開始</button><button type="button" class="button secondary" id="starter">エンジン始動</button></div>
+            <div class="pedals">
+              <div id="clutch" class="pedal" role="slider" tabindex="0" aria-label="クラッチのつながり" aria-valuemin="0" aria-valuemax="100" aria-orientation="vertical">
+                <strong>クラッチ <span>つながり</span></strong><span class="pedal-value" id="clutch-value"></span>
+                <span class="pedal-track"><i class="pedal-fill"></i><i class="bite-band"></i></span>
+                <small>↓ 踏む　↑ 戻す</small>
+              </div>
+              <div id="brake" class="pedal" role="slider" tabindex="0" aria-label="ブレーキの踏量" aria-valuemin="0" aria-valuemax="100" aria-orientation="vertical">
+                <strong>ブレーキ</strong><span class="pedal-value" id="brake-value"></span>
+                <span class="pedal-track"><i class="pedal-fill"></i></span>
+                <small>押している間有効</small>
+              </div>
+              <div id="throttle" class="pedal" role="slider" tabindex="0" aria-label="アクセルの踏量" aria-valuemin="0" aria-valuemax="100" aria-orientation="vertical">
+                <strong>アクセル</strong><span class="pedal-value" id="throttle-value"></span>
+                <span class="pedal-track"><i class="pedal-fill"></i></span>
+                <small>↓ 踏む　↑ 戻す</small>
+              </div>
+            </div>
+            <div class="control-buttons"><button type="button" class="button primary" id="play">操作を開始</button><button type="button" class="button secondary" id="starter">エンジン始動</button><button type="button" class="button secondary" id="reset">リセット</button></div>
             <p class="message" id="message" role="status"></p>
           </section>
           <section class="panel exercise" aria-labelledby="exercise-title">

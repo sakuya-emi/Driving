@@ -38,6 +38,10 @@ export function clutchCapacity(pedal: number) {
   };
 }
 
+export function canShift(current: Gear, requested: Gear, clutch: number): boolean {
+  return current === requested || current === 0 || requested === 0 || clutchCapacity(unit(clutch)).static === 0;
+}
+
 export function transmissionRatio(gear: Gear): number {
   return gear === 0 ? 0 : p.drivetrain.ratios[gear] * p.drivetrain.finalDrive;
 }
@@ -55,11 +59,12 @@ export function roadLoad(speed: number, input: DriverInput) {
   const angle = Math.atan(input.grade);
   const weight = p.vehicle.mass * p.vehicle.gravity;
   const drag = 0.5 * p.vehicle.airDensity * p.vehicle.dragArea * speed * Math.abs(speed);
+  const footBrake = p.vehicle.footBrakeForce * unit(input.brake);
+  const parkingBrake = p.vehicle.handBrakeForce * unit(input.handbrake);
   return {
     force: -weight * Math.sin(angle) - drag,
     resistance: weight * Math.cos(angle) * p.vehicle.rollingCoefficient +
-      p.vehicle.footBrakeForce * unit(input.brake) +
-      p.vehicle.handBrakeForce * unit(input.handbrake),
+      footBrake + parkingBrake,
   };
 }
 

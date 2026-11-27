@@ -1,7 +1,7 @@
 import type { parameters } from "./parameters";
 
 export type Gear = 0 | keyof typeof parameters.drivetrain.ratios;
-export type ClutchMode = "slipping" | "locked";
+export type ClutchMode = "disconnected" | "slipping" | "locked";
 export type EngineMode = "running" | "stalled";
 
 export interface DriverInput {
@@ -19,6 +19,7 @@ export interface DriverInput {
 export interface SimulationState {
   readonly tick: number;
   readonly gear: Gear;
+  readonly gearRejected: boolean;
   readonly engineMode: EngineMode;
   readonly clutchMode: ClutchMode;
   readonly engineSpeed: number;

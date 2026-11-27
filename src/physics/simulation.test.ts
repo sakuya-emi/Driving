@@ -156,6 +156,55 @@ describe("Phase 0 driving experiments", () => {
     expect(backdrive.slipEnergy).toBeGreaterThan(0);
   });
 
+  it("reports disconnected, sliding and synchronized states from the drivetrain", () => {
+    const gear = 1;
+    const speed = 5;
+    const ratio = p.drivetrain.ratios[gear] * p.drivetrain.finalDrive;
+    const driving = initialState({ speed, gear });
+    const open = step(driving, { ...idleInput, gear, clutch: 0.8 });
+    expect(open.clutchMode).toBe("disconnected");
+    expect(open.wheelTorque).toBe(0);
+    const moving = step(driving, { ...idleInput, gear, clutch: 0.4 });
+    expect(moving.clutchMode).toBe("slipping");
+    expect(moving.engineSpeed).not.toBe(moving.transmissionSpeed);
+
+    const rpm = speed * ratio / p.vehicle.tireRadius / RPM_TO_RAD_PER_SECOND;
+    const synchronized = step(initialState({ speed, rpm, gear }), { ...idleInput, gear, clutch: 0.4 });
+    expect(synchronized.clutchMode).toBe("locked");
+    expect(synchronized.engineSpeed).toBe(synchronized.transmissionSpeed);
+    const reopened = step(synchronized, { ...idleInput, gear, clutch: 0.8 });
+    expect(reopened.clutchMode).toBe("disconnected");
+  });
+
+  it("applies proportional braking without snapping a rolling car to rest", () => {
+    const rollback = initialState({ speed: -19 / 3.6 });
+    const grade = 0.1;
+    const update = (brake: number) => step(rollback, { ...idleInput, grade, brake });
+    const coast = update(0);
+    const half = update(0.5);
+    const full = update(1);
+    expect(full.speed).toBeLessThan(0);
+    expect(half.speed).toBeGreaterThan(rollback.speed);
+    expect(half.speed - coast.speed).toBeCloseTo((full.speed - coast.speed) * 0.5, 10);
+    const stopped = run(2.6, { grade, brake: 0.5 }, rollback);
+    expect(stopped.frames.every(frame => frame.speed <= 0)).toBe(true);
+    expect(stopped.state.speed).toBe(0);
+    expect(run(0.5, { grade, brake: 0.1 }).state.speed).toBeLessThan(0);
+  });
+
+  it("rejects engaged shifts between gears and permits clutch-open and neutral shifts", () => {
+    const first = initialState({ gear: 1 });
+    const attempt = { ...idleInput, gear: 2 as const, clutch: 0.4 };
+    const rejected = step(first, attempt);
+    const reference = step(first, { ...attempt, gear: 1 });
+    expect(rejected).toStrictEqual({ ...reference, gearRejected: true });
+    expect(step(first, { ...attempt, clutch: 0.8 }).gear).toBe(2);
+    const neutral = step(first, { ...attempt, gear: 0 });
+    expect(neutral.gear).toBe(0);
+    expect(neutral.clutchMode).toBe("disconnected");
+    expect(step(neutral, attempt).gear).toBe(2);
+  });
+
   it("replays identical tick inputs with an exactly equal full state", () => {
     const inputs: DriverInput[] = Array.from({ length: 1800 }, (_, tick) => ({
       ...idleInput,
