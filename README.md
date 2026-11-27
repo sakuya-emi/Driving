@@ -1,36 +1,33 @@
 # クラッチラボ
 
-クラッチラボは、MT車の発進・半クラッチ・エンストなどを、操作手順とその結果をつなぐ因果モデルで学ぶための教材です。
+MT車の発進・半クラッチ・エンストを試し、駆動系がどう反応するか学ぶための教材です。
 
-## Phase 0 の開発
+[GitHub Pages でクラッチラボを開く](https://sakuya-emi.github.io/Driving/)
 
-Node.js 20.19 以降の 20 系、または 22.12 以降を使用します。検証環境は Node.js 24.22.3 です。
+## 使い方
+
+- **お手本を再生**すると、ペダルやギアの操作を追いながら、エンジンと駆動系の回転数、車速、車輪トルク、クラッチの滑り発熱を観察できます。
+- **操作を開始**すると、同じ実験を自分で操作できます。クラッチの踏量は 100% が踏み切り、0% が離した状態です。エンストしたらクラッチを切るか N に入れ、**エンジン始動**を選びます。
+- 直結、回転とトルク、ギア比、発進・停止とエンスト、10%の坂道発進を試せます。合成音は初期状態でオフです。
+
+車両は教育用のモデルです。実車の校正値や音を再現するものではありません。教習の予習・復習にお使いください。
+
+## ローカル開発
+
+Node.js 20.19 以降の 20 系、または 22.12 以降を使用します。GitHub Actions は Node.js 24 を使用します。
 
 ```sh
 npm ci
+npm run dev
 npm run typecheck
 npm test
+npm run build
 ```
 
-```text
-src/physics/
-  index.ts              公開 API
-  types.ts              操作入力と状態の型
-  parameters.ts         物理パラメータと単位換算
-  model.ts              トルクと抵抗の計算
-  simulation.ts         固定刻み積分と状態遷移
-  simulation.test.ts    走行シナリオと境界条件
-docs/
-  phase-0-requirements.md  元の依頼の仕様とプロジェクト文脈
-  phase-0-design.md        方程式、符号規約、近似
-  physics-parameters.md   全パラメータと根拠
-  ChatGPT.md              Codex の作業記録
-```
-
-TypeScript、Vite、Vitest の依存関係はロックファイルで固定しています。現在の静的ビルドには、デプロイ確認用の案内ページが含まれます。描画からは `initialState()` で初期化し、必要な固定刻みの回数だけ `step(state, input)` を呼びます。
+- `src/lab/` に実験の定義、操作パネル、SVG の模式図を更新するコード、Canvas グラフがあります。
+- `src/physics/` は画面と独立した物理コアです。`initialState()` で初期化し、1/240秒ごとに `step(state, input)` を呼びます。
+- `docs/` には [依頼内容](docs/phase-0-requirements.md)、[物理設計](docs/phase-0-design.md)、[パラメータ一覧](docs/physics-parameters.md)、[作業記録](docs/ChatGPT.md) があります。
 
 ## GitHub Pages への自動デプロイ
 
 リポジトリの **Settings → Pages → Build and deployment → Source** には **GitHub Actions** を選択します。`main` への push、または Actions の **Deploy GitHub Pages** を `main` で手動実行すると、型検査・テスト・Vite ビルドの成功後に `dist/` が公開されます。プルリクエストでは検証とビルドを実行します。
-
-ローカルで公開用ファイルを生成するには `npm run build` を実行します。

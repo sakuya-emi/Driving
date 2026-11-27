@@ -8,8 +8,9 @@
   },
   "scripts": {
     "test": "vitest run",
-    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
-    "build": "vite build --base=./"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json && tsc --noEmit -p tsconfig.app.json",
+    "build": "vite build --base=./",
+    "dev": "vite"
   },
   "devDependencies": {
     "@types/node": "24.10.0",
