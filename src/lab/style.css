@@ -161,3 +161,39 @@ footer a { color: inherit; margin-left: 5px; }
   .pedal small { white-space: normal; }
   .tools button { padding-inline: 8px; }
 }
+
+/* Depressed arms pivot away from the driver while the stroke meter stays visible. */
+.pedal { perspective: 180px; }
+.pedal strong, .pedal > b, .pedal small, .pedal-track { z-index: 1; }
+.pedal > b { text-shadow: 0 1px 5px #151018; }
+.bite-band { bottom: 50%; height: 20%; }
+.pedal-mechanism {
+  position: absolute; top: 25%; right: 16%; width: 46%; height: 56%;
+  transform-origin: 50% 3%; transform: rotateX(calc(var(--travel, 0) * -55deg));
+  filter: brightness(calc(1 - var(--travel, 0) * .2));
+  pointer-events: none;
+}
+.pedal-mechanism i {
+  position: absolute; top: 0; left: 44%; width: 18%; height: 71%; border-radius: 3px;
+  background: linear-gradient(90deg, #494453, #a1989f 50%, #534c56); box-shadow: 1px 2px 3px #0008;
+}
+.pedal-mechanism i::before {
+  content: ""; position: absolute; top: 0; left: 50%; width: 8px; height: 8px; transform: translateX(-50%);
+  border-radius: 50%; background: #b8a7a8; box-shadow: inset 0 0 0 2px #665961;
+}
+.pedal-mechanism b {
+  position: absolute; bottom: 2%; left: 11%; width: 78%; height: 44%; border: 1px solid #afa4a7;
+  border-radius: 4px; background: repeating-linear-gradient(0deg, #4c434c 0 2px, #75666e 2px 4px);
+  box-shadow: 1px 3px 4px #0009;
+}
+#brake .pedal-mechanism b { left: -3%; width: 106%; }
+#throttle .pedal-mechanism b { left: 24%; width: 56%; height: 60%; }
+#throttle .pedal-mechanism i { height: 53%; }
+.pedal.in-band .pedal-mechanism b { border-color: #ffcb76; }
+@media (prefers-reduced-motion: reduce) {
+  .pedal-mechanism { transform: none; }
+}
+@media (orientation: landscape) and (max-width: 600px) {
+  .toolbar .tools { gap: 3px; }
+  .toolbar button { padding-inline: 6px; font-size: 10px; }
+}

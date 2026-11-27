@@ -46,7 +46,9 @@ export function step(state: SimulationState, input: DriverInput): SimulationStat
   }
 
   // Hold sampled engine torque and aerodynamic drag constant between fixed ticks.
-  const te = engineTorque(engineSpeed, unit(input.throttle));
+  // The capped idle governor stabilizes the unloaded or slipping engine.
+  // With a locked clutch it must not propel the vehicle at closed throttle.
+  const te = engineTorque(engineSpeed, unit(input.throttle), clutchMode !== "locked");
   const { force, resistance } = roadLoad(speed, input);
   let remaining = FIXED_DT;
 

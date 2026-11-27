@@ -6,7 +6,7 @@ export function unit(value: number): number {
   return Math.max(0, Math.min(1, value));
 }
 
-export function engineTorque(speed: number, throttle: number): number {
+export function engineTorque(speed: number, throttle: number, idleAssist = true): number {
   const rpm = speed / RPM_TO_RAD_PER_SECOND;
   const curve = p.engine.fullThrottle;
   let fullTorque: number = curve[curve.length - 1][1];
@@ -23,7 +23,7 @@ export function engineTorque(speed: number, throttle: number): number {
   const idleSpeed = p.engine.idleRpm * RPM_TO_RAD_PER_SECOND;
   const idleCorrection = (loss + p.engine.idleGain * (idleSpeed - speed)) *
     (1 - unit(throttle / p.engine.idleThrottleFade));
-  const idle = Math.min(p.engine.idleTorqueLimit, Math.max(0, idleCorrection));
+  const idle = idleAssist ? Math.min(p.engine.idleTorqueLimit, Math.max(0, idleCorrection)) : 0;
   return throttle * fullTorque - (1 - throttle) * loss + idle;
 }
 

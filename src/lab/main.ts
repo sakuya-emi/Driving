@@ -20,7 +20,7 @@ const inset = get("clutch-inset");
 const needle = document.querySelector("#tach-needle");
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const initialControls: DriverInput = {
-  gear: 0, throttle: 0, clutch: 1, brake: 0, handbrake: 1, grade: 0, starter: false,
+  gear: 0, throttle: 0, clutch: 0, brake: 0, handbrake: 1, grade: 0, starter: false,
 };
 let state = initialState();
 let controls = initialControls;
@@ -38,6 +38,8 @@ let inBand = false;
 let starterQueued = false;
 let audio: { context: AudioContext; oscillator: OscillatorNode; gain: GainNode } | undefined;
 let audible = false;
+let holdAssist = false;
+const assist = get("hold-assist");
 
 const plates = ["flywheel", "disc", "pressure"].map(name => document.querySelector(`#inset-${name}`));
 for (const plate of plates) {
@@ -71,8 +73,10 @@ function updateControls(update: Partial<DriverInput>) {
   inBand = nextBand;
   pedals.clutch.classList.toggle("in-band", inBand);
   for (const name of ["clutch", "brake", "throttle"] as const) {
-    const percent = Math.round((name === "clutch" ? 1 - controls.clutch : controls[name]) * 100);
+    const value = controls[name];
+    const percent = value === 0 || value === 1 ? value * 100 : Math.max(1, Math.min(99, Math.round(value * 100)));
     pedals[name].style.setProperty("--pedal", `${percent}%`);
+    pedals[name].style.setProperty("--travel", String(controls[name]));
     pedals[name].setAttribute("aria-valuenow", String(percent));
     text(get(`${name}-value`), `${percent}%`);
   }
@@ -103,7 +107,8 @@ function render() {
   text(get("energy"), (state.slipEnergy / 1000).toFixed(1));
   text(get("gear-value"), state.gear === 0 ? "N" : String(state.gear));
   status.dataset.mode = state.clutchMode;
-  text(status, { disconnected: "切断", locked: "同期", slipping: "半クラッチ" }[state.clutchMode]);
+  text(status, { disconnected: "切断", locked: "同期", slipping: "滑り" }[state.clutchMode]);
+  status.hidden = state.engineMode === "stalled";
   starter.hidden = get("stall").hidden = state.engineMode !== "stalled";
   needle?.setAttribute("transform", `rotate(${-115 + 230 * Math.max(0, Math.min(rpm / 8000, 1))} 44 39)`);
 
@@ -135,6 +140,7 @@ function frame(now: number) {
   if (previousFrame !== null) remainder += Math.min((now - previousFrame) / 1000, 0.1);
   previousFrame = now;
   while (remainder >= FIXED_DT) {
+    pedalInput.advance(FIXED_DT);
     const before = state;
     state = step(state, { ...controls, starter: starterQueued });
     starterQueued = false;
@@ -159,7 +165,18 @@ function frame(now: number) {
   requestAnimationFrame(frame);
 }
 
-bindPedals(pedals, () => controls, (name, value) => updateControls({ [name]: value }));
+const pedalInput = bindPedals(pedals, () => controls, updateControls,
+  () => holdAssist && get("tutorial").hidden === true);
+function renderAssist() {
+  const enabled = holdAssist && get("tutorial").hidden === true;
+  assist.setAttribute("aria-pressed", String(enabled));
+  text(assist, enabled ? "保持 オン" : "保持 オフ");
+  if (!enabled) pedalInput.releaseUnheld();
+}
+assist.addEventListener("click", () => {
+  holdAssist = !holdAssist;
+  renderAssist();
+});
 handbrake.addEventListener("click", () => updateControls({ handbrake: Number(controls.handbrake === 0) }));
 grade.addEventListener("click", () => updateControls({ grade: controls.grade ? 0 : 0.1 }));
 starter.addEventListener("click", () => {
@@ -170,6 +187,7 @@ starter.addEventListener("click", () => {
   }
 });
 get("reset").addEventListener("click", () => {
+  pedalInput.reset();
   state = initialState();
   distance = appliedGrade = engineAngle = inputAngle = heat = remainder = pulseUntil = 0;
   starterQueued = false;
@@ -201,15 +219,7 @@ document.addEventListener("keydown", event => {
   if (!get("tutorial").hidden || event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
       (event.target instanceof Element && event.target.closest("button, [role=slider]"))) return;
   if (/^[0-5]$/.test(event.key)) { requestGear(Number(event.key) as Gear); return; }
-  const keys = {
-    q: ["clutch", 0.04], a: ["clutch", -0.04], e: ["throttle", 0.04], d: ["throttle", -0.04],
-    w: ["brake", 0.04], s: ["brake", -0.04],
-  } as const;
-  const binding = keys[event.key.toLowerCase() as keyof typeof keys];
-  if (binding) {
-    const [name, delta] = binding;
-    updateControls({ [name]: Math.max(0, Math.min(1, controls[name] + delta)) });
-  }
+
 });
 document.addEventListener("visibilitychange", () => {
   previousFrame = null;
@@ -217,7 +227,7 @@ document.addEventListener("visibilitychange", () => {
 });
 updateControls(initialControls);
 render();
-setupTutorial();
+setupTutorial(renderAssist);
 requestAnimationFrame(frame);
 void import("./cockpit").then(({ createCockpit }) => {
   cockpit = createCockpit(cockpitRoot);

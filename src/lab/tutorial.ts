@@ -1,12 +1,12 @@
 const steps = [
-  { id: "clutch", title: "クラッチを切る", detail: "下へスワイプして、つながりを0%にします。上へ戻すとクラッチがつながります。" },
+  { id: "clutch", title: "クラッチを切る", detail: "下へスワイプして、踏み量を100%にします。上へ戻すとクラッチがつながります。" },
   { id: "gear-control", title: "1速に入れる", detail: "Nからノブを左上の「1」までドラッグして離します。" },
-  { id: "throttle", title: "アクセルを少し踏む", detail: "下へスワイプして少し踏みます。指を離しても、その踏み量を保ちます。" },
+  { id: "throttle", title: "アクセルを少し踏む", detail: "下へスワイプして少し踏みます。指を離すとアクセルが戻ります。" },
   { id: "handbrake", title: "ハンドブレーキを解除する", detail: "タップで切り替えます。発進前に解除し、坂では解除するタイミングを試せます。" },
   { id: "clutch", title: "半クラッチで発進を試す", detail: "上へゆっくりスワイプ。色が変わる帯で、回転数と車速がどう変わるか見てみましょう。停止には中央のブレーキを使います。" },
 ];
 
-export function setupTutorial() {
+export function setupTutorial(onVisibilityChange: () => void) {
   const shade = document.querySelector<HTMLElement>("#tutorial-shade")!;
   const guide = document.querySelector<HTMLElement>("#tutorial")!;
   const next = document.querySelector<HTMLButtonElement>("#tutorial-next")!;
@@ -37,11 +37,13 @@ export function setupTutorial() {
     index = 0;
     active = true;
     shade.hidden = guide.hidden = false;
+    onVisibilityChange();
     update();
   }
   function close() {
     active = false;
     shade.hidden = guide.hidden = true;
+    onVisibilityChange();
     for (const control of controls) control.inert = false;
     try { localStorage.setItem(key, "seen"); } catch { /* Storage can be disabled. */ }
     open.focus({ preventScroll: true });

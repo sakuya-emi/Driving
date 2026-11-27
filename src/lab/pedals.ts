@@ -1,68 +1,121 @@
 import { parameters, type DriverInput } from "../physics";
 
 type Pedal = "clutch" | "brake" | "throttle";
+const names: Pedal[] = ["clutch", "brake", "throttle"];
 const limit = (value: number) => Math.max(0, Math.min(1, value));
 const bite = parameters.clutch.bitePedal;
-const bandEnd = 0.50; // Training target, expressed as physical pedal depression.
+const bandEnd = 0.50;
 const precision = 3;
+const extra = (bite - bandEnd) * (precision - 1);
+const springTime: Record<Pedal, number> = { clutch: 0.12, brake: 0.08, throttle: 0.08 };
 
 export function inBiteBand(depression: number) {
   return depression >= bandEnd && depression < bite;
 }
 
-// The same gesture takes three times as much travel through the bite band.
-export function dragPedal(name: Pedal, depression: number, distance: number) {
-  const travel = distance / 145;
-  if (name !== "clutch") return limit(depression + travel);
-  const extra = (bite - bandEnd) * (precision - 1);
-  const coordinate = depression + Math.max(0, Math.min(bite, depression) - bandEnd) * (precision - 1);
-  const next = coordinate + travel;
-  if (next < bandEnd) return limit(next);
-  if (next > bite + extra) return limit(next - extra);
-  return bandEnd + (next - bandEnd) / precision;
+function travelFor(depression: number) {
+  return (depression + Math.max(0, Math.min(bite, depression) - bandEnd) * (precision - 1)) / (1 + extra);
+}
+
+function depressionFor(travel: number) {
+  const coordinate = limit(travel) * (1 + extra);
+  if (coordinate < bandEnd) return coordinate;
+  if (coordinate > bite + extra) return limit(coordinate - extra);
+  return bandEnd + (coordinate - bandEnd) / precision;
+}
+
+export function dragPedal(name: Pedal, start: number, startY: number, endY: number, top: number, bottom: number) {
+  if (endY === startY) return start;
+  if (endY >= bottom) return 1;
+  if (endY <= top) return 0;
+  const down = endY > startY;
+  const span = Math.max(1, down ? bottom - startY : startY - top);
+  const base = name === "clutch" ? travelFor(start) : start;
+  const travel = limit(base + (endY - startY) / span * (down ? 1 - base : base));
+  return name === "clutch" ? depressionFor(travel) : travel;
 }
 
 export function bindPedals(elements: Record<Pedal, HTMLElement>, read: () => DriverInput,
-  change: (name: Pedal, value: number) => void) {
-  const active = new Map<number, { name: Pedal; lastY: number }>();
-  for (const name of Object.keys(elements) as Pedal[]) {
+  change: (update: Partial<DriverInput>) => void, holdAssist: () => boolean) {
+  const active = new Map<number, { name: Pedal; y: number; start: number; top: number; bottom: number }>();
+  const returning = new Set<Pedal>();
+  const activeKeys = new Map<Pedal, Set<string>>();
+  const isHeld = (name: Pedal) => [...active.values()].some(pointer => pointer.name === name) ||
+    (activeKeys.get(name)?.size ?? 0) > 0;
+  function release(name: Pedal) {
+    if (!holdAssist() && !isHeld(name)) returning.add(name);
+  }
+
+  for (const name of names) {
     const element = elements[name];
+    const keys = new Set<string>();
+    activeKeys.set(name, keys);
     element.addEventListener("pointerdown", event => {
-      if (event.button !== 0 || [...active.values()].some(pointer => pointer.name === name)) return;
+      if (event.button !== 0 || isHeld(name)) return;
       event.preventDefault();
-      active.set(event.pointerId, { name, lastY: event.clientY });
+      const { top, bottom } = element.getBoundingClientRect();
+      const y = Math.max(top, Math.min(bottom, event.clientY));
+      const start = name === "brake" && read()[name] === 0 ? 0.5 : read()[name];
+      returning.delete(name);
+      active.set(event.pointerId, { name, y, start, top, bottom });
       element.setPointerCapture(event.pointerId);
-      if (name === "brake") change(name, 0.5);
+      if (start !== read()[name]) change({ [name]: start });
     });
     element.addEventListener("pointermove", event => {
       const pointer = active.get(event.pointerId);
       if (pointer?.name !== name) return;
-      const distance = event.clientY - pointer.lastY;
-      pointer.lastY = event.clientY;
-      if (distance !== 0) change(name, dragPedal(name, read()[name], distance));
+      change({ [name]: dragPedal(name, pointer.start, pointer.y, event.clientY, pointer.top, pointer.bottom) });
     });
     function finish(event: PointerEvent) {
       if (active.get(event.pointerId)?.name !== name) return;
       active.delete(event.pointerId);
-      if (name === "brake") change(name, 0);
+      release(name);
     }
     element.addEventListener("pointerup", finish);
     element.addEventListener("pointercancel", finish);
     element.addEventListener("lostpointercapture", finish);
     element.addEventListener("keydown", event => {
       if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", " "].includes(event.key)) return;
-      if (event.key === " " && name !== "brake") return;
       event.preventDefault();
-      const value = name === "clutch" ? 1 - read()[name] : read()[name];
+      if ([...active.values()].some(pointer => pointer.name === name)) return;
+      keys.add(event.key);
+      returning.delete(name);
+      const value = read()[name];
       const next = event.key === "Home" ? 0 : event.key === "End" ? 1 : event.key === " " ? 0.5 :
-        limit(value + (event.key === "ArrowUp" || event.key === "ArrowRight" ? 0.02 : -0.02));
-      change(name, name === "clutch" ? 1 - next : next);
+        limit(value + (event.key === "ArrowUp" || event.key === "ArrowRight" ? 0.06 : -0.06));
+      change({ [name]: next });
     });
     element.addEventListener("keyup", event => {
-      if (name === "brake" && event.key === " ") change(name, 0);
+      if (keys.delete(event.key)) release(name);
     });
     element.addEventListener("blur", () => {
-      if (name === "brake" && ![...active.values()].some(pointer => pointer.name === name)) change(name, 0);
+      keys.clear();
+      release(name);
     });
   }
+
+  return {
+    advance(dt: number) {
+      if (!returning.size) return;
+      const update: Partial<Record<Pedal, number>> = {};
+      for (const name of returning) {
+        const next = Math.max(0, read()[name] - dt / springTime[name]);
+        if (next === 0) returning.delete(name);
+        update[name] = next;
+      }
+      change(update);
+    },
+    releaseUnheld() {
+      for (const name of names) release(name);
+    },
+    reset() {
+      const captured = [...active];
+      active.clear();
+      returning.clear();
+      for (const keys of activeKeys.values()) keys.clear();
+      for (const [id, pointer] of captured) {
+        if (elements[pointer.name].hasPointerCapture(id)) elements[pointer.name].releasePointerCapture(id);
+      }
+    },
+  };
 }

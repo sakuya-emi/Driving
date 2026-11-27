@@ -205,6 +205,29 @@ describe("Phase 0 driving experiments", () => {
     expect(step(neutral, attempt).gear).toBe(2);
   });
 
+  it("does not sustain locked idle creep when the accelerator is released", () => {
+    const speed = 1.7;
+    const ratio = p.drivetrain.ratios[1] * p.drivetrain.finalDrive;
+    const initial = initialState({ gear: 1, speed, rpm: speed * ratio /
+      p.vehicle.tireRadius / RPM_TO_RAD_PER_SECOND });
+    const { state, frames } = run(3, { gear: 1, clutch: 0 }, initial);
+    expect(frames[0].clutchMode).toBe("locked");
+    expect(state.speed).toBeLessThan(speed - 0.5);
+  });
+
+  it("stalls within three seconds when braking to rest in locked first gear", () => {
+    const speed = 1.7;
+    const ratio = p.drivetrain.ratios[1] * p.drivetrain.finalDrive;
+    const initial = initialState({ gear: 1, speed, rpm: speed * ratio /
+      p.vehicle.tireRadius / RPM_TO_RAD_PER_SECOND });
+    const { state, frames } = run(3, { gear: 1, clutch: 0, brake: 0.12 }, initial);
+    expect(frames[0].clutchMode).toBe("locked");
+    const stalled = frames.findIndex(s => s.engineMode === "stalled");
+    expect(stalled).toBeGreaterThanOrEqual(0);
+    expect((stalled + 1) * FIXED_DT).toBeLessThan(3);
+    expect(state.speed).toBe(0);
+  });
+
   it("replays identical tick inputs with an exactly equal full state", () => {
     const inputs: DriverInput[] = Array.from({ length: 1800 }, (_, tick) => ({
       ...idleInput,
