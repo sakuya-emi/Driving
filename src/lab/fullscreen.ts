@@ -45,10 +45,11 @@ export function setupFullscreen(cockpit: HTMLElement, interrupt: () => void) {
   entry.focus({ preventScroll: true });
   entry.addEventListener("click", () => {
     // Request while the trusted activation is still available.
-    void enter();
-    entry.hidden = true;
-    cockpit.inert = false;
-    cockpit.querySelector<HTMLElement>("#lesson:not([hidden]) #lesson-action")?.focus({ preventScroll: true });
+    void enter().finally(() => {
+      entry.hidden = true;
+      cockpit.inert = false;
+      cockpit.querySelector<HTMLElement>("#guide:not([hidden]) #guide-retry")?.focus({ preventScroll: true });
+    });
   }, { once: true });
   retry.addEventListener("click", () => { void enter(); });
   document.addEventListener("fullscreenchange", fullscreenChanged);

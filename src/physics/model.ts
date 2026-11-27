@@ -53,8 +53,19 @@ export function canShift(current: Gear, requested: Gear, clutch: number): boolea
     clutchClampFraction(unit(clutch)) < p.clutch.shiftClampLimit;
 }
 
-export function canStart(input: Pick<DriverInput, "gear" | "clutch" | "brake">): boolean {
-  return input.gear === 0 && input.clutch === 1 && input.brake > 0;
+export const startClutchMinimum = 0.90;
+
+export function startConditions(input: Pick<DriverInput, "gear" | "clutch" | "brake" | "handbrake">) {
+  return {
+    neutral: input.gear === 0,
+    clutch: input.clutch >= startClutchMinimum,
+    stoppedByBrake: input.brake > 0 || input.handbrake > 0,
+  };
+}
+
+export function canStart(input: Parameters<typeof startConditions>[0]): boolean {
+  const checks = startConditions(input);
+  return checks.neutral && checks.clutch && checks.stoppedByBrake;
 }
 
 export function transmissionRatio(gear: Gear): number {

@@ -65,14 +65,15 @@ describe("Phase 0 driving experiments", () => {
     expect(state.lowRpmTicks * FIXED_DT).toBeLessThan(p.engine.stallDelay);
   });
 
-  it("requires neutral, full clutch and brake together on a new starter press", () => {
+  it("requires neutral, sufficient clutch and brake together on a new starter press", () => {
     const off = initialState({ rpm: 0 });
     const request = { ...idleInput, brake: 0.5, starter: true };
-    for (const input of [{ ...request, clutch: 0.99 }, { ...request, brake: 0 }, { ...request, gear: 1 as const }]) {
+    for (const input of [{ ...request, clutch: 0.89 }, { ...request, brake: 0 }, { ...request, gear: 1 as const }]) {
       const denied = step(off, input);
       expect(denied.engineMode).toBe("stalled");
       expect(step(denied, request).engineMode).toBe("stalled");
     }
+    expect(step(off, { ...request, brake: 0, clutch: 0.90, handbrake: 1 }).engineMode).toBe("running");
     const restarted = step(off, request);
     expect(rpm(restarted)).toBeCloseTo(800);
     expect(restarted.engineMode).toBe("running");
@@ -204,6 +205,15 @@ describe("Phase 0 driving experiments", () => {
     expect(neutral.clutchMode).toBe("disconnected");
     expect(step(neutral, attempt).gear).toBe(0);
     expect(step(neutral, { ...attempt, clutch: 1 }).gear).toBe(2);
+  });
+
+  it("can pull a loaded gear into neutral without adding heat", () => {
+    const moving = launch().state;
+    const next = step(moving, { ...idleInput, gear: 0, clutch: 0, throttle: .5 });
+    expect(next.gearRejected).toBe(false);
+    expect(next.gear).toBe(0);
+    expect(next.speed).toBeGreaterThan(0);
+    expect(next.slipEnergy).toBe(moving.slipEnergy);
   });
 
   it("does not sustain locked idle creep when the accelerator is released", () => {

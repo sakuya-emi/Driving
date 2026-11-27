@@ -24,8 +24,8 @@ export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => v
   const title = $("lesson-title");
   const explain = $("lesson-text");
   const progress = $("lesson-progress");
-  const free = $("free-drive");
-  let active = true;
+
+  let active = false;
   let stage = 0;
   let index = 0;
   let checkpoint: Frame;
@@ -47,7 +47,6 @@ export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => v
   }
   function paint() {
     panel.hidden = !active;
-    free.textContent = active ? "自由練習" : "レッスン";
     for (const id of targets) {
       const node = $(id);
       node.inert = !allowed(id);
@@ -60,6 +59,9 @@ export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => v
     $("lesson-term").textContent = terms[Number(select.value)];
     progress.textContent = `${Number(select.value) + 1} / ${lessons.length} · ${stages[stage]} · ${index + 1} / ${activeChecks.length}`;
     title.textContent = waiting === "timeout" ? "お手本を再試行" : finished ? "レッスン完了" : waiting === "stall" || waiting === "retry" ? "エンストの理由" : item.title;
+    const seed = (stage === 3 ? lesson().sequence?.() : undefined) ?? lesson().seed();
+    $("lesson-context").textContent = seed.state.engineMode === "running" ?
+      "このレッスンはエンジン始動済みから始まります。" : "";
     explain.textContent = waiting === "timeout" ? "目標に届かなかったため、この操作を再生し直します。" : finished ? "操作と車の反応を確認できました。" : waiting === "stall" || waiting === "retry" ?
       "つながったクラッチ越しに車輪がエンジンを引き下ろし、燃焼を続けられる回転を下回りました。" : item.explain;
     action.disabled = !waiting && !finished;
@@ -104,17 +106,11 @@ export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => v
 
   select.replaceChildren(...lessons.map((item, i) => new Option(`${i + 1}. ${item.title}`, String(i))));
   select.addEventListener("change", () => startStage(0));
-  free.addEventListener("click", () => {
-    active = !active;
-    onMode();
-    if (active) startStage(0);
-    else paint();
-  });
   action.addEventListener("click", () => {
     if (finished) {
       const next = Number(select.value) + 1;
       if (next < lessons.length) { select.value = String(next); startStage(0); }
-      else free.click();
+      else onMode();
     } else if (waiting === "ready") {
       waiting = null;
       paint();
@@ -128,9 +124,12 @@ export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => v
       advance(checkpoint);
     }
   });
-  startStage(0);
   return {
-    active: () => active,
+    setActive(on: boolean) {
+      active = on;
+      if (on) startStage(0);
+      else paint();
+    },
     armed: () => !active || (!waiting && armed),
     allow: allowed,
     band: (): Band | undefined => active ? current().band : undefined,

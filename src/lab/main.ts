@@ -2,10 +2,13 @@ import "./style.css";
 import type { createCockpit } from "./cockpit";
 import { FIXED_DT, initialState, parameters, RPM_TO_RAD_PER_SECOND, step } from "../physics";
 import type { DriverInput, Gear } from "../physics";
-import { canShift, canStart } from "../physics/model";
-import { bindPedals, inBiteBand } from "./pedals";
+import { canShift, canStart, startConditions, startClutchMinimum } from "../physics/model";
+import { bindPedals } from "./pedals";
+import { inBiteBand } from "./pedal-travel";
 import { bindShifter } from "./shifter";
 import { setupLessons } from "./lessons";
+import { setupGuide } from "../tutorial/guide";
+import { diagnoseStall } from "../tutorial/steps";
 import { bands, hillSurplus, scenario } from "./lesson-data";
 import type { Band, Frame, Control } from "./lesson-data";
 import { setupFullscreen } from "./fullscreen";
@@ -27,6 +30,12 @@ const initialControls: DriverInput = {
 };
 let state = initialState({ rpm: 0 });
 let lesson: ReturnType<typeof setupLessons>;
+let guide: ReturnType<typeof setupGuide>;
+type Mode = "guide" | "lesson" | "free";
+let mode: Mode = "guide";
+const coach = () => mode === "guide" ? guide : mode === "lesson" ? lesson : undefined;
+const allowed = (control: Control) => coach()?.allow(control) ?? true;
+let rollback = 0;
 let stalledPause = false;
 let stallReason = "";
 let suspension = 0;
@@ -81,7 +90,7 @@ function updateControls(update: Partial<DriverInput>) {
   pedals.clutch.classList.toggle("in-band", inBand);
   for (const name of ["clutch", "brake", "throttle"] as const) {
     const value = controls[name];
-    const percent = value === 0 || value === 1 ? value * 100 : Math.max(1, Math.min(99, Math.round(value * 100)));
+    const percent = value === 0 || value === 1 ? value * 100 : Math.max(1, Math.min(99, Math.floor(value * 100 + 1e-9)));
     pedals[name].style.setProperty("--pedal", `${percent}%`);
     pedals[name].style.setProperty("--travel", String(controls[name]));
     pedals[name].setAttribute("aria-valuenow", String(percent));
@@ -94,11 +103,12 @@ function updateControls(update: Partial<DriverInput>) {
 }
 
 function requestGear(gear: Gear) {
-  if (!lesson.allow("shifter")) return;
-  lesson.touch("shifter");
+  if (!allowed("shifter")) return;
+  coach()?.touch("shifter");
   if (!canShift(state.gear, gear, controls.clutch)) {
     text(message, "ギア鳴り：軸の力が抜けずシンクロが弾きました。クラッチを切ってください。");
     feedback("gear");
+    if (mode === "guide") guide.hint("クラッチを奥まで踏んで、変速機への力を切ってから変えましょう。");
     return;
   }
   // Resolve the command at the next physics tick; show the accepted gear only.
@@ -136,16 +146,24 @@ function render() {
   const stopped = state.engineMode === "stalled";
   starter.hidden = get("stall").hidden = !stopped;
   text(get("stall"), stallReason ? "エンスト" : "エンジン停止");
-  const startConditions = state.gear === controls.gear && canStart(controls);
-  get<HTMLButtonElement>("starter").disabled = !startConditions;
-  const starting = stopped && lesson.allow("starter");
-  get("shifter").classList.toggle("start-missing", starting && state.gear !== 0);
-  pedals.clutch.classList.toggle("start-missing", starting && controls.clutch !== 1);
-  pedals.brake.classList.toggle("start-missing", starting && controls.brake === 0);
+  const checks = startConditions({ ...controls, gear: state.gear });
+  const starting = stopped && allowed("starter");
+  const ready = state.gear === controls.gear && checks.neutral && checks.clutch && checks.stoppedByBrake;
+  starter.setAttribute("aria-disabled", String(!ready));
+  get("start-checks").hidden = !starting;
+  text(get("start-gear"), checks.neutral ? "✓ N" : `ギア ${state.gear} → N`);
+  const actual = Number(pedals.clutch.getAttribute("aria-valuenow"));
+  const target = Math.round(startClutchMinimum * 100);
+  text(get("start-clutch"), checks.clutch ? `✓ クラッチ ${actual}%` : `クラッチ ${actual}% / 必要 ${target}%`);
+  text(get("start-brake"), checks.stoppedByBrake ? "✓ ブレーキで保持" : "ブレーキ OFF → ON（足または手）");
+  get("shifter").classList.toggle("start-missing", starting && !checks.neutral);
+  pedals.clutch.classList.toggle("start-missing", starting && !checks.clutch);
+  pedals.brake.classList.toggle("start-missing", starting && !checks.stoppedByBrake);
+  handbrake.classList.toggle("start-missing", starting && !checks.stoppedByBrake);
   get("stall-continue").hidden = !stalledPause;
   inset.classList.toggle("heat-warning", state.slipEnergy >= 10000);
   get("heat-warning").hidden = state.slipEnergy < 10000;
-  const selectedBand = lesson.band();
+  const selectedBand = coach()?.band();
   for (const [key, path] of tachBands) path.classList.toggle("target", key === selectedBand);
   const goalBand = selectedBand ? bands[selectedBand] : undefined;
   needle?.classList.toggle("on-target", Boolean(goalBand && rpm >= goalBand[0] && rpm <= goalBand[1]));
@@ -181,8 +199,8 @@ function frame(now: number) {
   while (remainder >= FIXED_DT) {
     pedalInput.advance(FIXED_DT);
     remainder -= FIXED_DT;
-    if (!lesson.armed() || stalledPause) continue;
-    const demonstration = lesson.beforeTick();
+    if (coach()?.armed() === false || stalledPause) continue;
+    const demonstration = mode === "lesson" ? lesson.beforeTick() : undefined;
     if (demonstration) updateControls(demonstration);
     const before = state;
     state = step(state, { ...controls, starter: starterQueued || (demonstration?.starter ?? false) });
@@ -195,16 +213,16 @@ function frame(now: number) {
     const stalled = before.engineMode !== "stalled" && state.engineMode === "stalled";
     if (stalled) {
       feedback("stall");
-      stallReason = controls.brake > 0 ?
-        "車輪とエンジンがつながったまま減速し、回転が維持できなくなりました。" :
-        "クラッチから伝わる負荷にエンジンが引かれ、燃焼を続ける回転を下回りました。";
-      if (!lesson.active()) { stalledPause = true; text(message, stallReason); }
+      stallReason = diagnoseStall({ state, input: controls, distance, rollback, suspension });
+      if (mode === "free") { stalledPause = true; text(message, stallReason); }
     }
     if (before.engineMode === "stalled" && state.engineMode === "running") { stallReason = ""; text(message, ""); }
     heat = Math.min(1, heat * Math.exp(-FIXED_DT / 2) + (state.slipEnergy - before.slipEnergy) / 6000);
     engineAngle = (engineAngle + state.engineSpeed * FIXED_DT * 8) % 360;
     inputAngle = (inputAngle + (state.transmissionSpeed ?? 0) * FIXED_DT * 8) % 360;
-    distance += (before.speed + state.speed) / 2 * FIXED_DT;
+    const displacement = (before.speed + state.speed) / 2 * FIXED_DT;
+    distance += displacement;
+    rollback += Math.max(0, -displacement);
     appliedGrade += (controls.grade - appliedGrade) * Math.min(1, 6 * FIXED_DT);
     const sample = { state, input: controls, distance };
     const heldUphill = controls.grade > 0 && Math.abs(state.speed) < .025 &&
@@ -212,35 +230,73 @@ function frame(now: number) {
     const target = heldUphill ? Math.min(1, Math.max(0, hillSurplus(sample)) / 950) :
       Math.max(-.18, Math.min(.30, (state.speed - before.speed) / FIXED_DT * .10));
     suspension += (target - suspension) * Math.min(1, 7 * FIXED_DT);
-    lesson.afterTick(sample, stalled);
+    if (mode === "guide") guide.afterTick({ ...sample, rollback, suspension }, stalled);
+    if (mode === "lesson") lesson.afterTick(sample, stalled);
   }
   render();
   requestAnimationFrame(frame);
 }
 
-const pedalInput = bindPedals(pedals, () => controls, update => {
+const pedalInput = bindPedals(pedals, () => controls, (update, deliberate = true) => {
   const names = Object.keys(update) as Control[];
-  for (const id of names) lesson.touch(id);
+  if (deliberate) for (const id of names) coach()?.touch(id);
   updateControls(update);
-}, () => holdAssist && !lesson.active());
+}, () => holdAssist && mode === "free", allowed);
 function renderAssist() {
-  const enabled = holdAssist && !lesson.active();
+  const enabled = holdAssist && mode === "free";
   assist.setAttribute("aria-pressed", String(enabled));
   text(assist, enabled ? "保持 オン" : "保持 オフ");
   if (!enabled) pedalInput.releaseUnheld();
 }
 assist.addEventListener("click", () => { holdAssist = !holdAssist; renderAssist(); });
-handbrake.addEventListener("click", () => {
-  lesson.touch("handbrake");
+function bindConcurrentTap(button: HTMLElement, action: () => void, activateOnPress = false) {
+  let touch: { id: number; x: number; y: number } | undefined;
+  let lastTouch = -Infinity;
+  // A second finger does not always produce a synthetic click while a pedal
+  // already owns the primary touch. Use that finger's pointer events directly.
+  button.addEventListener("pointerdown", event => {
+    if (event.pointerType !== "touch" || touch) return;
+    touch = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    button.setPointerCapture(event.pointerId);
+    if (activateOnPress) { lastTouch = performance.now(); action(); }
+  });
+  button.addEventListener("pointerup", event => {
+    if (touch?.id !== event.pointerId) return;
+    const moved = Math.hypot(event.clientX - touch.x, event.clientY - touch.y);
+    touch = undefined;
+    lastTouch = performance.now();
+    if (!activateOnPress && moved <= 16) action();
+  });
+  for (const type of ["pointercancel", "lostpointercapture"] as const) {
+    button.addEventListener(type, event => { if (touch?.id === event.pointerId) touch = undefined; });
+  }
+  button.addEventListener("click", event => {
+    if (event.detail > 0 && performance.now() - lastTouch < 450) return;
+    action();
+  });
+}
+
+function toggleParking() {
+  if (!allowed("handbrake")) return;
+  coach()?.touch("handbrake");
   updateControls({ handbrake: Number(controls.handbrake === 0) });
-});
+}
+bindConcurrentTap(handbrake, toggleParking);
 grade.addEventListener("click", () => updateControls({ grade: controls.grade >= .10 ? 0 : controls.grade + .05 }));
-starter.addEventListener("click", () => {
-  if (!lesson.allow("starter") || !canStart(controls) || state.gear !== 0) return;
-  lesson.touch("starter");
+function requestStart() {
+  if (!allowed("starter") || state.engineMode !== "stalled") return;
+  if (!canStart({ ...controls, gear: state.gear }) || controls.gear !== state.gear) {
+    const help = controls.clutch < startClutchMinimum ?
+      "クラッチを奥まで踏んで安全を確保しましょう。" : "Nとブレーキの保持を確認してください。";
+    if (mode === "guide") guide.hint(help);
+    else text(message, help);
+    return;
+  }
+  coach()?.touch("starter");
   starterQueued = true;
   stalledPause = false;
-});
+}
+bindConcurrentTap(starter, requestStart, true);
 get("stall-continue").addEventListener("click", () => {
   stalledPause = false;
   text(message, "Nに入れ、クラッチを一番奥まで踏み、ブレーキを踏んで始動します。");
@@ -250,6 +306,7 @@ function restore(frame: Frame, retainPedals = false) {
   shifter.cancel();
   state = frame.state;
   distance = frame.distance;
+  rollback = 0;
   appliedGrade = frame.input.grade;
   engineAngle = inputAngle = remainder = pulseUntil = suspension = 0;
   heat = Math.min(1, frame.state.slipEnergy / 6000);
@@ -280,15 +337,16 @@ sound.addEventListener("click", async () => {
   }
 });
 document.addEventListener("keydown", event => {
-  if (event.repeat || event.altKey || event.ctrlKey || event.metaKey ||
-      (event.target instanceof Element && event.target.closest("button, [role=slider]"))) return;
-  if (/^[0-5]$/.test(event.key)) { requestGear(Number(event.key) as Gear); return; }
-
+  if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || cockpitRoot.inert ||
+      (event.target instanceof Element && event.target.closest("select, input, textarea"))) return;
+  if (event.code === "KeyI") { requestStart(); event.preventDefault(); }
+  if (event.code === "KeyH") { toggleParking(); event.preventDefault(); }
+  if (/^[0-5]$/.test(event.key) && event.target !== get("shifter")) requestGear(Number(event.key) as Gear);
 });
 function interruptInput() {
   const held = pedalInput.reset();
   shifter.cancel();
-  if (!holdAssist || lesson.active()) {
+  if (!holdAssist || mode !== "free") {
     updateControls({ throttle: 0, brake: 0, clutch: 0 });
   } else {
     const update: Partial<Record<"throttle" | "brake" | "clutch", number>> = {};
@@ -302,11 +360,24 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) interruptInput();
   if (document.hidden && audio) audio.gain.gain.value = 0;
 });
-lesson = setupLessons(restore, () => {
-  if (!lesson.active()) restore(scenario({ stopped: true, grade: controls.grade }));
+function setMode(next: Mode) {
+  const previousGrade = controls.grade;
+  mode = next;
+  guide.setActive(false);
+  lesson.setActive(false);
+  if (mode === "guide") guide.setActive(true);
+  if (mode === "lesson") lesson.setActive(true);
+  if (mode === "free") restore(scenario({ stopped: true, grade: previousGrade }));
+  for (const id of ["grade", "hold-assist", "reset"]) get(id).inert = mode !== "free";
+  text(get("free-drive"), mode === "free" ? "チュートリアル" : "自由練習");
   renderAssist();
-});
-renderAssist();
+}
+lesson = setupLessons(restore, () => setMode("free"));
+guide = setupGuide(restore, () => setMode("free"));
+get("free-drive").addEventListener("click", () => setMode(mode === "free" ? "guide" : "free"));
+get("open-lessons").addEventListener("click", () => setMode("lesson"));
+get("return-guide").addEventListener("click", () => setMode("guide"));
+setMode("guide");
 render();
 setupFullscreen(cockpitRoot, interruptInput);
 requestAnimationFrame(frame);

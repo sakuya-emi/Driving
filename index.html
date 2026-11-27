@@ -63,7 +63,8 @@
         <div><strong id="cockpit-speed">0.0</strong><small>km/h</small></div>
         <div><strong id="rpm">0</strong><small>rpm · 教育用目安</small></div>
       </div>
-      <button type="button" id="starter" hidden>始動</button>
+      <button type="button" id="starter" aria-describedby="start-checks" hidden>始動</button>
+      <div id="start-checks" hidden><span id="start-gear"></span><span id="start-clutch"></span><span id="start-brake"></span></div>
       <button type="button" id="stall-continue" hidden>確認して続ける</button>
       <p id="message" role="status"></p>
     </div>
@@ -81,10 +82,18 @@
         <span class="pedal-mechanism" aria-hidden="true"><i></i><b></b></span>
       </div>
     </section>
-    <footer>学習用モデル</footer>
-    <section id="lesson" aria-labelledby="lesson-title">
-      <div class="lesson-top"><label for="lesson-select">レッスン</label><select id="lesson-select"></select><span id="lesson-progress"></span></div>
-      <h2 id="lesson-title"></h2><p id="lesson-text"></p>
+    <footer><details class="key-help"><summary>キー操作</summary><p>Q/W/E：クラッチ・ブレーキ・アクセルを踏む。A/S/D：ゆっくり戻す。各ペアを同時に押すと踏み量を維持。I：始動、H：ハンドブレーキ、0〜5：変速。</p></details><span>学習用モデル</span></footer>
+    <section id="guide" aria-labelledby="guide-title">
+      <div class="guide-heading"><span>初期チュートリアル <b id="guide-progress"></b></span><button id="open-lessons" type="button">個別レッスン</button></div>
+      <h2 id="guide-title"></h2><p id="guide-text"></p>
+      <ol id="guide-list"></ol>
+      <p id="guide-hint" role="status"></p>
+      <button id="guide-retry" type="button">このステップをやり直す</button>
+      <button id="guide-finish" type="button" hidden>自由練習へ</button>
+    </section>
+    <section id="lesson" aria-labelledby="lesson-title" hidden>
+      <div class="lesson-top"><button id="return-guide" type="button">初期チュートリアル</button><label for="lesson-select" class="visually-hidden">レッスン</label><select id="lesson-select"></select><span id="lesson-progress"></span></div>
+      <h2 id="lesson-title"></h2><p id="lesson-context"></p><p id="lesson-text"></p>
       <div class="lesson-bottom">
         <details><summary>用語</summary><span id="lesson-term"></span></details>
         <span id="lesson-hint" role="status"></span><button id="lesson-action" type="button"></button>

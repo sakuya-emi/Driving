@@ -1,48 +1,22 @@
-import { parameters, type DriverInput } from "../physics";
+import type { DriverInput } from "../physics";
+import { dragPedal, limitPedal as limit } from "./pedal-travel";
+import type { Pedal } from "./pedal-travel";
 
-type Pedal = "clutch" | "brake" | "throttle";
 const names: Pedal[] = ["clutch", "brake", "throttle"];
-const limit = (value: number) => Math.max(0, Math.min(1, value));
-const bite = parameters.clutch.bitePedal;
-const bandEnd = 0.50;
-const precision = 3;
-const extra = (bite - bandEnd) * (precision - 1);
 const springTime: Record<Pedal, number> = { clutch: 0.12, brake: 0.08, throttle: 0.08 };
 
-export function inBiteBand(depression: number) {
-  return depression >= bandEnd && depression < bite;
-}
-
-function travelFor(depression: number) {
-  return (depression + Math.max(0, Math.min(bite, depression) - bandEnd) * (precision - 1)) / (1 + extra);
-}
-
-function depressionFor(travel: number) {
-  const coordinate = limit(travel) * (1 + extra);
-  if (coordinate < bandEnd) return coordinate;
-  if (coordinate > bite + extra) return limit(coordinate - extra);
-  return bandEnd + (coordinate - bandEnd) / precision;
-}
-
-export function dragPedal(name: Pedal, start: number, startY: number, endY: number, top: number, bottom: number) {
-  if (endY === startY) return start;
-  if (endY >= bottom) return 1;
-  if (endY <= top) return 0;
-  const down = endY > startY;
-  const span = Math.max(1, down ? bottom - startY : startY - top);
-  const base = name === "clutch" ? travelFor(start) : start;
-  const travel = limit(base + (endY - startY) / span * (down ? 1 - base : base));
-  const value = name === "clutch" ? depressionFor(travel) : travel;
-  return value <= 0.03 ? 0 : value >= 0.97 ? 1 : value;
-}
-
 export function bindPedals(elements: Record<Pedal, HTMLElement>, read: () => DriverInput,
-  change: (update: Partial<DriverInput>) => void, holdAssist: () => boolean) {
+  change: (update: Partial<DriverInput>, deliberate?: boolean) => void, holdAssist: () => boolean,
+  allow: (name: Pedal) => boolean) {
   const active = new Map<number, { name: Pedal; y: number; start: number; top: number; bottom: number }>();
   const returning = new Set<Pedal>();
+  const keyPairs: Record<Pedal, [string, string]> = {
+    clutch: ["KeyQ", "KeyA"], brake: ["KeyW", "KeyS"], throttle: ["KeyE", "KeyD"],
+  };
+  const shortcuts = new Set<string>();
   const activeKeys = new Map<Pedal, Set<string>>();
   const isHeld = (name: Pedal) => [...active.values()].some(pointer => pointer.name === name) ||
-    (activeKeys.get(name)?.size ?? 0) > 0;
+    (activeKeys.get(name)?.size ?? 0) > 0 || keyPairs[name].some(key => shortcuts.has(key));
   function release(name: Pedal) {
     if (!holdAssist() && !isHeld(name)) returning.add(name);
   }
@@ -52,7 +26,7 @@ export function bindPedals(elements: Record<Pedal, HTMLElement>, read: () => Dri
     const keys = new Set<string>();
     activeKeys.set(name, keys);
     element.addEventListener("pointerdown", event => {
-      if (event.button !== 0 || isHeld(name)) return;
+      if (event.button !== 0 || !allow(name) || isHeld(name)) return;
       event.preventDefault();
       const { top, bottom } = element.getBoundingClientRect();
       const y = Math.max(top, Math.min(bottom, event.clientY));
@@ -64,11 +38,15 @@ export function bindPedals(elements: Record<Pedal, HTMLElement>, read: () => Dri
     });
     element.addEventListener("pointermove", event => {
       const pointer = active.get(event.pointerId);
-      if (pointer?.name !== name) return;
+      if (pointer?.name !== name || !allow(name)) return;
       change({ [name]: dragPedal(name, pointer.start, pointer.y, event.clientY, pointer.top, pointer.bottom) });
     });
     function finish(event: PointerEvent) {
       if (active.get(event.pointerId)?.name !== name) return;
+      const pointer = active.get(event.pointerId)!;
+      if (event.type === "pointerup" && event.clientY !== pointer.y && allow(name)) {
+        change({ [name]: dragPedal(name, pointer.start, pointer.y, event.clientY, pointer.top, pointer.bottom) });
+      }
       active.delete(event.pointerId);
       release(name);
     }
@@ -76,7 +54,7 @@ export function bindPedals(elements: Record<Pedal, HTMLElement>, read: () => Dri
     element.addEventListener("pointercancel", finish);
     element.addEventListener("lostpointercapture", finish);
     element.addEventListener("keydown", event => {
-      if (!["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", " "].includes(event.key)) return;
+      if (!allow(name) || !["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Home", "End", " "].includes(event.key)) return;
       event.preventDefault();
       if ([...active.values()].some(pointer => pointer.name === name)) return;
       keys.add(event.key);
@@ -95,8 +73,37 @@ export function bindPedals(elements: Record<Pedal, HTMLElement>, read: () => Dri
     });
   }
 
+  window.addEventListener("keydown", event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || document.querySelector("#cockpit")?.hasAttribute("inert") ||
+        (event.target instanceof Element && event.target.closest("select, input, textarea"))) return;
+    const name = names.find(pedal => keyPairs[pedal].includes(event.code));
+    if (!name || !allow(name) || [...active.values()].some(pointer => pointer.name === name)) return;
+    event.preventDefault();
+    returning.delete(name);
+    shortcuts.add(event.code);
+  });
+  window.addEventListener("keyup", event => {
+    if (!shortcuts.delete(event.code)) return;
+    const name = names.find(pedal => keyPairs[pedal].includes(event.code));
+    if (name) release(name);
+  });
+  window.addEventListener("blur", () => {
+    shortcuts.clear();
+    for (const name of names) release(name);
+  });
+
   return {
     advance(dt: number) {
+      if (shortcuts.size) {
+        const targets: Partial<Record<Pedal, number>> = {};
+        for (const name of names) {
+          const [apply, ease] = keyPairs[name].map(key => Number(shortcuts.has(key)));
+          if (!allow(name) || (!apply && !ease)) continue;
+          const rate = name === "brake" ? 3 : name === "clutch" ? (ease ? .28 : 2.7) : .85;
+          targets[name] = limit(read()[name] + (apply - ease) * rate * dt);
+        }
+        if (Object.keys(targets).length) change(targets);
+      }
       if (!returning.size) return;
       const update: Partial<Record<Pedal, number>> = {};
       for (const name of returning) {
@@ -104,7 +111,7 @@ export function bindPedals(elements: Record<Pedal, HTMLElement>, read: () => Dri
         if (next === 0) returning.delete(name);
         update[name] = next;
       }
-      change(update);
+      change(update, false);
     },
     releaseUnheld() {
       for (const name of names) release(name);
@@ -114,6 +121,7 @@ export function bindPedals(elements: Record<Pedal, HTMLElement>, read: () => Dri
       const interrupted = names.filter(name => isHeld(name) || returning.has(name));
       active.clear();
       returning.clear();
+      shortcuts.clear();
       for (const keys of activeKeys.values()) keys.clear();
       for (const [id, pointer] of captured) {
         if (elements[pointer.name].hasPointerCapture(id)) elements[pointer.name].releasePointerCapture(id);
