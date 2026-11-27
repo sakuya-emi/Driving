@@ -1,4 +1,5 @@
 import "./style.css";
+import type { createCockpit } from "./cockpit";
 import { FIXED_DT, parameters, RPM_TO_RAD_PER_SECOND, step } from "../physics";
 import type { DriverInput, Gear } from "../physics";
 import { canShift, clutchCapacity, engineTorque } from "../physics/model";
@@ -30,10 +31,10 @@ const takeaway = get("takeaway");
 const message = get("message");
 const status = get("status");
 const graph = get<HTMLCanvasElement>("graph");
-const engineRotor = document.querySelector("#engine-rotor");
-const gearRotor = document.querySelector("#gear-rotor");
-const wheelRotor = document.querySelector("#wheel-rotor");
-const clutchDisc = document.querySelector("#clutch-input");
+const cockpitRoot = get("cockpit");
+const tachNeedle = document.querySelector("#tach-needle");
+const cockpitSpeed = get("cockpit-speed");
+let cockpit: ReturnType<typeof createCockpit> = null;
 const reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
 const format = new Intl.NumberFormat("ja-JP");
 const digits = new Intl.NumberFormat("ja-JP", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -53,7 +54,8 @@ let remainder = 0;
 let scheduledFrame = 0;
 let engineAngle = 0;
 let inputAngle = 0;
-let wheelAngle = 0;
+let distance = 0;
+let appliedGrade = 0;
 const samples: Sample[] = [];
 let audio: { context: AudioContext; oscillator: OscillatorNode; gain: GainNode } | undefined;
 let audible = false;
@@ -153,12 +155,11 @@ function render() {
   text(play, running ? "一時停止" : state.tick > 0 ? "操作を再開" : "操作を開始");
   text(demoButton, demo && running ? "↻ お手本を最初から" : "▷ お手本を再生");
 
-  const plateOffset = mode === "disconnected" ? -11 * (1 - controls.clutch) : -13;
-  clutchDisc?.setAttribute("transform", `translate(${plateOffset} 0)`);
+  const heading = -115 + 230 * Math.max(0, Math.min(rpm / 8000, 1));
+  tachNeedle?.setAttribute("transform", `rotate(${heading} 44 39)`);
+  text(cockpitSpeed, (state.speed * 3.6).toFixed(1));
+  cockpit?.({ distance, grade: appliedGrade });
   const move = !reducedMotion.matches;
-  engineRotor?.setAttribute("transform", `rotate(${move ? engineAngle : 0} 88 55)`);
-  gearRotor?.setAttribute("transform", `rotate(${move ? inputAngle : 0} 378 51)`);
-  wheelRotor?.setAttribute("transform", `rotate(${move ? wheelAngle : 0} 557 55)`);
   // The cutaway exaggerates clearance so it remains legible on a phone.
   const clearance = 10 + 60 * Math.max(0, (controls.clutch - parameters.clutch.bitePedal) /
     (1 - parameters.clutch.bitePedal));
@@ -193,9 +194,10 @@ function reset() {
   cancelAnimationFrame(scheduledFrame);
   scheduledFrame = 0;
   remainder = 0;
-  engineAngle = inputAngle = wheelAngle = heat = pulseUntil = 0;
+  engineAngle = inputAngle = distance = heat = pulseUntil = 0;
   inset.dataset.feedback = "";
   const setup = experiment.controls(0);
+  appliedGrade = setup.grade;
   state = experiment.start(setup.gear);
   // Demos set their own commands on play. Manual experiments start disengaged
   // when stopped, with the parking brake holding a hill scenario.
@@ -225,7 +227,9 @@ function frame(now: number) {
 
     engineAngle = (engineAngle + state.engineSpeed * FIXED_DT * 8) % 360;
     inputAngle = (inputAngle + (state.transmissionSpeed ?? 0) * FIXED_DT * 8) % 360;
-    wheelAngle = (wheelAngle + state.speed / parameters.vehicle.tireRadius * FIXED_DT * 25) % 360;
+    // Visual odometry reads the fixed-tick vehicle velocity only.
+    distance += (before.speed + state.speed) / 2 * FIXED_DT;
+    appliedGrade += (controls.grade - appliedGrade) * Math.min(1, 6 * FIXED_DT);
     remainder -= FIXED_DT;
     if (state.tick % 8 === 0) record();
     if (demo && state.tick >= Math.round(experiment.duration / FIXED_DT)) {
@@ -302,6 +306,7 @@ function editControls(update: Partial<DriverInput>) {
   takeaway.hidden = true;
   message.textContent = "";
   controls = { ...controls, ...update };
+  if (!running) appliedGrade = controls.grade;
   updateBite();
   if (!running) record();
   updateControls();
@@ -387,3 +392,11 @@ document.addEventListener("visibilitychange", () => {
 new ResizeObserver(render).observe(graph);
 reducedMotion.addEventListener("change", render);
 selectChapter(3);
+// The controls and instruments remain usable if the optional 3D module fails.
+void import("./cockpit").then(({ createCockpit }) => {
+  cockpit = createCockpit(cockpitRoot);
+  render();
+}).catch(() => {
+  const warning = cockpitRoot.querySelector<HTMLElement>(".cockpit-fallback");
+  if (warning) warning.hidden = false;
+});

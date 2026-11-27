@@ -21,25 +21,23 @@
       </header>
       <div class="workspace">
         <div class="instruments">
-          <section class="panel" aria-labelledby="diagram-title">
-            <div class="panel-head"><h2 id="diagram-title">駆動のしくみ</h2><span id="status" class="status" role="status"></span><span id="stall" class="stall" role="status" hidden>エンスト</span></div>
-            <div class="schematic">
-              <svg id="drivetrain" viewBox="0 0 620 132" role="img" aria-label="エンジンからクラッチ、変速機、車輪までの模式図">
-                <path d="M110 55H245M277 55H446M490 55H544" class="shaft"/>
-                <rect x="24" y="13" width="128" height="83" rx="14" class="part"/>
-                <rect x="320" y="13" width="134" height="83" rx="14" class="part"/>
-                <g class="engine-rotor" id="engine-rotor">
-                  <circle cx="88" cy="55" r="27"/><circle cx="88" cy="55" r="9"/><path d="M88 28v18m0 18v18M61 55h18m18 0h18"/>
-                </g>
-                <g id="flywheel"><ellipse cx="250" cy="55" rx="9" ry="36" class="clutch-engine"/><ellipse cx="273" cy="55" rx="9" ry="36" class="clutch-input" id="clutch-input"/></g>
-                <g class="input-rotor" id="gear-rotor">
-                  <circle cx="378" cy="51" r="23"/><circle cx="378" cy="51" r="7"/><path d="M378 28v16m0 14v16m-23-23h16m14 0h16"/>
-                </g>
-                <circle cx="416" cy="66" r="15" class="gear-secondary"/>
-                <g class="wheel-rotor" id="wheel-rotor"><circle cx="557" cy="55" r="37"/><circle cx="557" cy="55" r="24"/><path d="M557 31v48m-24-24h48m-41-17 34 34m0-34-34 34"/></g>
-                <g class="svg-labels" text-anchor="middle"><text x="88" y="121">エンジン</text><text x="261" y="121">クラッチ</text><text x="387" y="121">変速機</text><text x="557" y="121">駆動輪</text></g>
-              </svg>
-            </div>
+          <section class="panel road-panel" aria-labelledby="diagram-title">
+            <div class="panel-head"><h2 id="diagram-title">運転席</h2><span id="status" class="status" role="status"></span><span id="stall" class="stall" role="status" hidden>エンスト</span></div>
+            <div class="cockpit" id="cockpit">
+              <canvas aria-label="夕暮れの直線道路を見渡す運転席視点" role="img"></canvas>
+              <p class="cockpit-fallback" hidden>この端末では3Dを表示できません。ペダル操作は続けられます。</p>
+              <div class="dashboard" aria-hidden="true">
+                <svg viewBox="0 0 88 57" class="tachometer">
+                  <path d="M18 50A28 28 0 1 1 70 50" class="tach-scale"/>
+                  <path d="M23 23l4 4m17-13v6m21 3-4 4" class="tach-ticks"/>
+                  <path id="tach-needle" d="M44 39V16" />
+                  <circle cx="44" cy="39" r="3"/>
+                  <text x="44" y="54" text-anchor="middle">×1000 rpm</text>
+                  <text x="18" y="53">0</text><text x="42" y="13">4</text><text x="67" y="53">8</text>
+                </svg>
+                <div class="cockpit-speed"><strong id="cockpit-speed">0.0</strong><small>km/h</small></div>
+              </div>
+              <a id="car-credit" class="car-credit" href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ToyCar" hidden>Toy Car · CC0</a>
             <figure id="clutch-inset" class="clutch-inset">
               <figcaption>クラッチの中</figcaption>
               <svg viewBox="0 0 328 116" role="img" aria-label="フライホイール、クラッチディスク、プレッシャープレートの断面">
@@ -54,6 +52,7 @@
                 </g>
               </svg>
             </figure>
+            </div>
             <dl class="metrics">
               <div><dt>エンジン回転</dt><dd><span id="rpm">800</span> <small>rpm</small></dd></div>
               <div><dt>車速</dt><dd><span id="speed">0.0</span> <small>km/h</small></dd></div>

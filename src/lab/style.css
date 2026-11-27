@@ -41,16 +41,7 @@ h2 { margin: 0; font-size: 16px; letter-spacing: .01em; }
 .status { padding: 4px 8px; background: #edf1ec; color: #3a5849; border-radius: 5px; font-size: 11px; font-weight: 700; }
 .status[data-mode="slipping"] { background: #fff0de; color: #863d20; }
 .status[data-mode="locked"] { background: #dff2e6; color: #11563f; }
-.schematic { background: #f1f6ef; border-radius: 10px; margin-top: 12px; padding: 14px 7px 7px; overflow: hidden; }
-.schematic svg { display: block; width: 100%; height: auto; }
 .shaft { stroke: #aec2b6; stroke-width: 6; fill: none; }
-.part { fill: #e0ebe2; stroke: #c0d2c5; stroke-width: 1; }
-.engine-rotor, .input-rotor, .wheel-rotor { fill: none; stroke: #23664f; stroke-width: 3; }
-.input-rotor, .gear-secondary { stroke: #98603d; }
-.gear-secondary { fill: #f4e7d7; stroke-width: 2; }
-.clutch-engine { fill: #b9dcc7; stroke: #23664f; stroke-width: 2; }
-.clutch-input { fill: #f0d5ba; stroke: #a64f27; stroke-width: 2; }
-.wheel-rotor { stroke: #39574a; }
 .svg-labels { fill: #365446; font-size: 13px; font-weight: 700; }
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 14px 0 0; }
 .metrics div { padding-left: 9px; border-left: 1px solid var(--border); }
@@ -152,7 +143,7 @@ footer { font-size: 11px; line-height: 1.5; color: var(--muted); margin: 16px 0 
   .brand { margin: 0; gap: 4px; white-space: nowrap; }
   .brand strong { font-size: 12px; }
   .brand-icon { width: 21px; height: 21px; font-size: 15px; }
-  .brand small, .sidebar-footer, .page-header #introduction, .schematic, .graph-panel, footer { display: none; }
+  .brand small, .sidebar-footer, .page-header #introduction, .graph-panel, footer { display: none; }
   nav { display: flex; flex-wrap: nowrap; gap: 2px; }
   nav button { font-size: 9px; min-height: 29px; padding: 3px; }
   nav span { display: none; }
@@ -196,4 +187,52 @@ footer { font-size: 11px; line-height: 1.5; color: var(--muted); margin: 16px 0 
   .clutch-inset svg { height: 13dvh; }
   .pedal { min-height: 20dvh; }
   #watch { display: none; }
+}
+
+/* The camera travels through a dusk road while cockpit instruments stay fixed. */
+.cockpit {
+  position: relative; isolation: isolate; overflow: hidden; margin-top: 8px; border-radius: 9px;
+  min-height: 222px; height: clamp(222px, 36vh, 400px);
+  background: radial-gradient(circle at 62% 21%, #fff0c4 0 6%, #ffd3a3 6.3%, transparent 7%),
+    linear-gradient(#423c68, #c17390 47%, #efb490 72%, #6a4c60);
+}
+.cockpit canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.cockpit-fallback { position: absolute; max-width: 65%; inset: auto auto 40% 10px; color: white; background: #302739; padding: 7px; font-size: 11px; border-radius: 5px; }
+.cockpit .clutch-inset {
+  position: absolute; top: 7px; right: 7px; width: clamp(164px, 33%, 237px); margin: 0;
+  background: #f3f6eee8; color: #1a3228; border: 1px solid #fff7; backdrop-filter: blur(5px);
+}
+.cockpit .clutch-inset svg { height: auto; }
+.dashboard { position: absolute; left: 10px; bottom: 8px; display: flex; align-items: center; gap: 8px; color: #ffeddf; background: #201823eb; padding: 2px 8px 2px 5px; border: 1px solid #ba94925e; border-radius: 8px; }
+.tachometer { width: 80px; height: 53px; fill: #f9dac6; }
+.tachometer text { font-size: 7px; fill: #f3cfc7; }
+.tach-scale { stroke: #c5a3a4; fill: none; stroke-width: 2; }
+.tach-ticks { stroke: #f3cfc7; }
+#tach-needle { stroke: #ff8550; stroke-width: 2; stroke-linecap: round; }
+.cockpit-speed strong { display: block; font-size: 20px; font-variant-numeric: tabular-nums; }
+.cockpit-speed small { display: block; font-size: 9px; color: #f0cdc7; }
+.car-credit { position: absolute; right: 7px; bottom: 6px; color: #ffe6d4; background: #28202ae0; padding: 3px 5px; border-radius: 4px; font-size: 9px; }
+@media (max-width: 620px) { .cockpit .clutch-inset { width: 44%; min-width: 126px; } }
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1100px) {
+  .workspace { grid-template-columns: 2.7fr 1fr; }
+  .road-panel { min-height: 0; display: flex; flex-direction: column; }
+  .cockpit { flex: 1; min-height: 0; height: auto; margin-top: 1px; border-radius: 5px; }
+  .cockpit .clutch-inset { max-width: 33%; min-width: 95px; top: 3px; right: 4px; }
+  .cockpit .clutch-inset svg { height: clamp(31px, 12.5dvh, 63px); }
+  .dashboard { left: 4px; bottom: 3px; gap: 4px; padding: 0 4px; }
+  .tachometer { width: 50px; height: 35px; }
+  .cockpit-speed strong { font-size: 13px; }
+  .cockpit-speed small, .car-credit { font-size: 8px; }
+  .car-credit { right: 4px; bottom: 3px; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 1100px) {
+  .workspace { grid-template-columns: 3.3fr 1fr; }
+  .road-panel .metrics { grid-template-columns: repeat(2, max-content); gap: 12px; }
+  .road-panel .metrics div:nth-child(-n+2) { display: none; }
+  .road-panel .metrics div:nth-child(3) { border: 0; padding: 0; }
+  .road-panel .metrics dt, .road-panel .metrics dd { display: inline; margin-left: 2px; }
+  .shifter { grid-template-columns: repeat(4, 28px); grid-template-areas: "one three five neutral" "two four . neutral"; }
+  .shifter button { min-height: 22px; }
+  .pedal { padding-top: 6px; padding-bottom: 6px; }
 }
