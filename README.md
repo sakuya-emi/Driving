@@ -27,4 +27,10 @@ docs/
   ChatGPT.md              Codex の作業記録
 ```
 
-TypeScript、Vite、Vitest の依存関係はロックファイルで固定しています。ブラウザーのエントリーポイントと静的ビルドは画面実装の段階で追加します。描画からは `initialState()` で初期化し、必要な固定刻みの回数だけ `step(state, input)` を呼びます。
+TypeScript、Vite、Vitest の依存関係はロックファイルで固定しています。現在の静的ビルドには、デプロイ確認用の案内ページが含まれます。描画からは `initialState()` で初期化し、必要な固定刻みの回数だけ `step(state, input)` を呼びます。
+
+## GitHub Pages への自動デプロイ
+
+リポジトリの **Settings → Pages → Build and deployment → Source** には **GitHub Actions** を選択します。`main` への push、または Actions の **Deploy GitHub Pages** を `main` で手動実行すると、型検査・テスト・Vite ビルドの成功後に `dist/` が公開されます。プルリクエストでは検証とビルドを実行します。
+
+ローカルで公開用ファイルを生成するには `npm run build` を実行します。

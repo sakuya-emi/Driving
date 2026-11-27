@@ -29,3 +29,10 @@
 - 更新元：Codex（ChatGPT）
 - `npm ci`、`npm run typecheck`、`npm test` を実行。最終の Vitest は11件成功。指定の8条件に加え、低回転ヒステリシスからの回復、0 rpmでの即時エンスト、始動操作の安全条件を検証した。即時エンストの追加試験ではフットブレーキだけで全クラッチの駆動力に対抗できなかったため、足・手の両ブレーキを使って車輪を拘束し、ゼロ回転への到達を独立に検証した。逆駆動試験には換算エンジン慣性を含む加速度の照合も含む。
 - コードとテストは `src/physics/`、背景と元依頼の仕様は [Phase 0 の依頼内容](phase-0-requirements.md)、数式と採用解釈は [設計](phase-0-design.md)、数値と根拠は [パラメータ一覧](physics-parameters.md) に保存した。次の画面実装は本人による Phase 0 の確認待ち。
+
+## 自動デプロイ
+
+- 更新日時（JST） 2026-11-27 23:31
+- 更新元：Codex（ChatGPT）
+- GitHub Pages を公開先と仮定し、`.github/workflows/deploy-pages.yml` を追加した。プルリクエストでは型検査・テスト・静的ビルドを実行し、`main` の push または手動実行では検証成功後に `dist/` を公開する。
+- 公開物としてビルド確認用の案内ページを追加した。学習画面は Phase 0 の確認後に進める。ローカルで `npm ci`、型検査、Vitest 11件、Vite ビルドが成功した。GitHub API からリポジトリの Pages 設定は確認できなかった。
