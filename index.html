@@ -1,119 +1,82 @@
 <!doctype html>
 <html lang="ja">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#132922" />
-    <meta name="description" content="発進やエンストを再現し、MT車のクラッチと駆動系の仕組みを学ぶ実験室。" />
-    <title>クラッチラボ | MT車のしくみを学ぶ実験室</title>
-  </head>
-  <body>
-    <a class="skip" href="#main">実験へ移動</a>
-    <aside class="sidebar">
-      <div class="brand"><span class="brand-icon" aria-hidden="true">◎</span><span><strong>クラッチラボ</strong><small>MT車のしくみを学ぶ実験室</small></span></div>
-      <nav id="chapters" aria-label="実験チャプター"></nav>
-      <p class="sidebar-footer">学習用シミュレーション<br />実車教習の代わりにはなりません。</p>
-    </aside>
-    <main id="main">
-      <header class="page-header">
-        <div><p class="chapter-label" id="chapter-label"></p><h1 id="title"></h1><p id="introduction"></p></div>
-        <button type="button" class="button secondary" id="sound" aria-pressed="false" title="回転に連動する教育用の合成音">合成音 オフ</button>
-      </header>
-      <div class="workspace">
-        <div class="instruments">
-          <section class="panel road-panel" aria-labelledby="diagram-title">
-            <div class="panel-head"><h2 id="diagram-title">運転席</h2><span id="status" class="status" role="status"></span><span id="stall" class="stall" role="status" hidden>エンスト</span></div>
-            <div class="cockpit" id="cockpit">
-              <canvas aria-label="夕暮れの直線道路を見渡す運転席視点" role="img"></canvas>
-              <p class="cockpit-fallback" hidden>この端末では3Dを表示できません。ペダル操作は続けられます。</p>
-              <div class="dashboard" aria-hidden="true">
-                <svg viewBox="0 0 88 57" class="tachometer">
-                  <path d="M18 50A28 28 0 1 1 70 50" class="tach-scale"/>
-                  <path d="M23 23l4 4m17-13v6m21 3-4 4" class="tach-ticks"/>
-                  <path id="tach-needle" d="M44 39V16" />
-                  <circle cx="44" cy="39" r="3"/>
-                  <text x="44" y="54" text-anchor="middle">×1000 rpm</text>
-                  <text x="18" y="53">0</text><text x="42" y="13">4</text><text x="67" y="53">8</text>
-                </svg>
-                <div class="cockpit-speed"><strong id="cockpit-speed">0.0</strong><small>km/h</small></div>
-              </div>
-              <a id="car-credit" class="car-credit" href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ToyCar" hidden>Toy Car · CC0</a>
-            <figure id="clutch-inset" class="clutch-inset">
-              <figcaption>クラッチの中</figcaption>
-              <svg viewBox="0 0 328 116" role="img" aria-label="フライホイール、クラッチディスク、プレッシャープレートの断面">
-                <path d="M23 52H305" class="shaft"/>
-                <g id="inset-flywheel" class="inset-flywheel"></g>
-                <g id="inset-disc" class="inset-disc"></g>
-                <g id="inset-pressure" class="inset-pressure"></g>
-                <g class="svg-labels" text-anchor="middle">
-                  <text x="67" y="111">フライホイール</text>
-                  <text x="164" y="111">ディスク</text>
-                  <text x="259" y="111">押圧板</text>
-                </g>
-              </svg>
-            </figure>
-            </div>
-            <dl class="metrics">
-              <div><dt>エンジン回転</dt><dd><span id="rpm">800</span> <small>rpm</small></dd></div>
-              <div><dt>車速</dt><dd><span id="speed">0.0</span> <small>km/h</small></dd></div>
-              <div><dt>車輪トルク</dt><dd><span id="torque">0</span> <small>N·m</small></dd></div>
-              <div><dt>滑り発熱</dt><dd><span id="energy">0</span> <small>J</small></dd></div>
-            </dl>
-          </section>
-          <section class="panel graph-panel" aria-labelledby="graph-title">
-            <div class="panel-head"><h2 id="graph-title">回転数の推移</h2><span id="elapsed" class="elapsed">0.0 s</span></div>
-            <ul class="legend"><li>エンジン側</li><li>駆動系側</li></ul>
-            <canvas id="graph" role="img" aria-label="直近10秒のエンジン側と駆動系側の回転数グラフ"></canvas>
-            <p id="comparison" class="comparison"></p>
-          </section>
-        </div>
-        <div class="interaction">
-          <section class="panel controls" aria-labelledby="controls-title">
-            <div class="panel-head"><h2 id="controls-title">操作パネル</h2></div>
-            <div class="drive-options">
-              <div class="shifter" role="group" aria-label="変速 Hパターン">
-                <button type="button" data-gear="1" aria-label="1速">1</button>
-                <button type="button" data-gear="3" aria-label="3速">3</button>
-                <button type="button" data-gear="5" aria-label="5速">5</button>
-                <button type="button" data-gear="0" aria-label="ニュートラル">N</button>
-                <button type="button" data-gear="2" aria-label="2速">2</button>
-                <button type="button" data-gear="4" aria-label="4速">4</button>
-              </div>
-              <label class="slope"><input type="checkbox" id="grade" /> 10%の坂</label>
-              <button type="button" class="button secondary lever" id="handbrake" aria-pressed="false">ハンドブレーキ</button>
-            </div>
-            <div class="pedals">
-              <div id="clutch" class="pedal" role="slider" tabindex="0" aria-label="クラッチのつながり" aria-valuemin="0" aria-valuemax="100" aria-orientation="vertical">
-                <strong>クラッチ <span>つながり</span></strong><span class="pedal-value" id="clutch-value"></span>
-                <span class="pedal-track"><i class="pedal-fill"></i><i class="bite-band"></i></span>
-                <small>↓ 踏む　↑ 戻す</small>
-              </div>
-              <div id="brake" class="pedal" role="slider" tabindex="0" aria-label="ブレーキの踏量" aria-valuemin="0" aria-valuemax="100" aria-orientation="vertical">
-                <strong>ブレーキ</strong><span class="pedal-value" id="brake-value"></span>
-                <span class="pedal-track"><i class="pedal-fill"></i></span>
-                <small>押している間有効</small>
-              </div>
-              <div id="throttle" class="pedal" role="slider" tabindex="0" aria-label="アクセルの踏量" aria-valuemin="0" aria-valuemax="100" aria-orientation="vertical">
-                <strong>アクセル</strong><span class="pedal-value" id="throttle-value"></span>
-                <span class="pedal-track"><i class="pedal-fill"></i></span>
-                <small>↓ 踏む　↑ 戻す</small>
-              </div>
-            </div>
-            <div class="control-buttons"><button type="button" class="button primary" id="play">操作を開始</button><button type="button" class="button secondary" id="starter">エンジン始動</button><button type="button" class="button secondary" id="reset">リセット</button></div>
-            <p class="message" id="message" role="status"></p>
-          </section>
-          <section class="panel exercise" aria-labelledby="exercise-title">
-            <h2 id="exercise-title">観察ポイント</h2>
-            <p id="watch"></p>
-            <label for="experiment">お手本の操作</label>
-            <select id="experiment"></select>
-            <button type="button" class="button secondary" id="demo">▷ お手本を再生</button>
-            <p id="takeaway" role="status" hidden></p>
-          </section>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#241d2b" />
+  <meta name="description" content="クラッチとアクセルを自分で操作して、MT車の発進を自由に試すシミュレーター。" />
+  <title>クラッチラボ | MT発進シミュレーター</title>
+</head>
+<body>
+  <main id="cockpit" class="cockpit">
+    <canvas aria-label="夕暮れの道路を見渡す運転席視点" role="img"></canvas>
+    <p class="cockpit-fallback" hidden>3D表示を利用できません。計器とペダルで発進を試せます。</p>
+    <header class="toolbar">
+      <h1>クラッチラボ</h1>
+      <div class="tools">
+        <button type="button" id="grade" aria-pressed="false">平地</button>
+        <button type="button" id="sound" aria-pressed="false">合成音 オフ</button>
+        <button type="button" id="tutorial-open">操作ガイド</button>
+        <button type="button" id="reset">リセット</button>
+      </div>
+    </header>
+    <div class="readouts" aria-label="車両の状態">
+      <span id="status" role="status"></span>
+      <span id="stall" role="status" hidden>エンスト</span>
+      <span>移動 <b id="distance">0.0</b> m</span>
+    </div>
+    <figure id="clutch-inset" class="clutch-inset">
+      <figcaption>クラッチの中 <span>発熱 <b id="energy">0.0</b> kJ</span></figcaption>
+      <svg viewBox="0 0 328 116" role="img" aria-label="フライホイール、クラッチディスク、押圧板">
+        <path d="M23 52H305" class="shaft"/>
+        <g id="inset-flywheel"></g><g id="inset-disc"></g><g id="inset-pressure"></g>
+        <g class="svg-labels" text-anchor="middle"><text x="67" y="111">フライホイール</text><text x="164" y="111">ディスク</text><text x="259" y="111">押圧板</text></g>
+      </svg>
+    </figure>
+    <section class="left-controls" aria-label="左手の操作">
+      <div id="gear-control" class="shift-control">
+        <p>シフト <output id="gear-value">N</output></p>
+        <div id="gate" class="gate">
+          <svg viewBox="0 0 120 82" preserveAspectRatio="none" aria-hidden="true"><path d="M20 14V68M60 14V68M100 14V41M20 41H100"/></svg>
+          <span data-position="1">1</span><span data-position="3">3</span><span data-position="5">5</span>
+          <span data-position="2">2</span><span data-position="4">4</span>
+          <button type="button" class="shift-knob" id="shifter" aria-label="シフトレバー N。ドラッグまたは数字キーで変速">N</button>
         </div>
       </div>
-      <footer>合成音と車両の数値は学習用のモデルに基づきます。実車教習とあわせてご利用ください。</footer>
-    </main>
-    <script type="module" src="/src/lab/main.ts"></script>
-  </body>
+      <button type="button" id="handbrake" aria-pressed="true">ハンドブレーキ <b>ON</b></button>
+    </section>
+    <div class="instruments">
+      <div class="dashboard" aria-label="回転計と速度計">
+        <svg viewBox="0 0 88 57" class="tachometer" aria-hidden="true">
+          <path d="M18 50A28 28 0 1 1 70 50" class="tach-scale"/>
+          <path d="M23 23l4 4m17-13v6m21 3-4 4" class="tach-ticks"/>
+          <path id="tach-needle" d="M44 39V16"/><circle cx="44" cy="39" r="3"/>
+          <text x="44" y="55" text-anchor="middle">×1000 rpm</text>
+        </svg>
+        <div><strong id="cockpit-speed">0.0</strong><small>km/h</small></div>
+        <div><strong id="rpm">800</strong><small>rpm</small></div>
+      </div>
+      <button type="button" id="starter" hidden>エンジン再始動</button>
+      <p id="message" role="status"></p>
+    </div>
+    <section class="pedals" aria-label="右手のペダル">
+      <div id="clutch" class="pedal" role="slider" tabindex="0" aria-label="クラッチのつながり" aria-valuemin="0" aria-valuemax="100" aria-orientation="vertical">
+        <strong>クラッチ</strong><b id="clutch-value"></b><span class="pedal-track"><i class="pedal-fill"></i><i class="bite-band"></i></span><small>↑ つなぐ</small>
+      </div>
+      <div id="brake" class="pedal" role="slider" tabindex="0" aria-label="ブレーキの踏量" aria-valuemin="0" aria-valuemax="100" aria-orientation="vertical">
+        <strong>ブレーキ</strong><b id="brake-value"></b><span class="pedal-track"><i class="pedal-fill"></i></span><small>押している間</small>
+      </div>
+      <div id="throttle" class="pedal" role="slider" tabindex="0" aria-label="アクセルの踏量" aria-valuemin="0" aria-valuemax="100" aria-orientation="vertical">
+        <strong>アクセル</strong><b id="throttle-value"></b><span class="pedal-track"><i class="pedal-fill"></i></span><small>↓ 踏む</small>
+      </div>
+    </section>
+    <footer><span>学習用モデル</span> <a id="car-credit" href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ToyCar" hidden>Toy Car · CC0</a></footer>
+    <div id="tutorial-shade" hidden></div>
+    <section id="tutorial" class="tutorial" aria-labelledby="tutorial-title" hidden>
+      <p id="tutorial-count"></p><h2 id="tutorial-title"></h2><p id="tutorial-text"></p>
+      <div><button type="button" id="tutorial-skip">閉じる</button><button type="button" id="tutorial-next">次へ</button></div>
+    </section>
+  </main>
+  <script type="module" src="/src/lab/main.ts"></script>
+</body>
 </html>

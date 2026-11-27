@@ -170,6 +170,7 @@ export function createCockpit(root: HTMLElement) {
   });
 
   return (next: ViewState) => {
+    if (next.distance === state.distance && next.grade === state.grade) return;
     state = next;
     render();
   };
