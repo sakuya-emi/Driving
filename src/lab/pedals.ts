@@ -32,7 +32,8 @@ export function dragPedal(name: Pedal, start: number, startY: number, endY: numb
   const span = Math.max(1, down ? bottom - startY : startY - top);
   const base = name === "clutch" ? travelFor(start) : start;
   const travel = limit(base + (endY - startY) / span * (down ? 1 - base : base));
-  return name === "clutch" ? depressionFor(travel) : travel;
+  const value = name === "clutch" ? depressionFor(travel) : travel;
+  return value <= 0.03 ? 0 : value >= 0.97 ? 1 : value;
 }
 
 export function bindPedals(elements: Record<Pedal, HTMLElement>, read: () => DriverInput,

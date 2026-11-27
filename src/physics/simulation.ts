@@ -1,4 +1,4 @@
-import { canShift, clutchCapacity, efficiencyFactor, engineTorque, netForce, roadLoad,
+import { canShift, canStart, clutchCapacity, efficiencyFactor, engineTorque, netForce, roadLoad,
   transmissionRatio, unit, wheelTorque } from "./model";
 import { FIXED_DT, parameters as p, RPM_TO_RAD_PER_SECOND } from "./parameters";
 import type { DriverInput, Gear, SimulationState } from "./types";
@@ -39,7 +39,7 @@ export function step(state: SimulationState, input: DriverInput): SimulationStat
   let clutchTorque = 0;
   let slipEnergy = state.slipEnergy;
 
-  if (engineMode === "stalled" && input.starter && !state.starterPressed && !coupled) {
+  if (engineMode === "stalled" && input.starter && !state.starterPressed && canStart(input)) {
     engineMode = "running";
     engineSpeed = p.engine.idleRpm * RPM_TO_RAD_PER_SECOND;
     lowRpmTicks = 0;

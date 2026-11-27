@@ -6,7 +6,7 @@ const idleInput: DriverInput = {
   gear: 0, throttle: 0, clutch: 1, brake: 0, handbrake: 0, grade: 0, starter: false,
 };
 
-function run(seconds: number, input: Partial<DriverInput>, state = initialState()) {
+function run(seconds: number, input: Partial<DriverInput>, state = initialState({ gear: input.gear })) {
   const frames: SimulationState[] = [];
   const controls = { ...idleInput, ...input };
   for (let i = 0; i < Math.round(seconds / FIXED_DT); i++) {
@@ -65,17 +65,17 @@ describe("Phase 0 driving experiments", () => {
     expect(state.lowRpmTicks * FIXED_DT).toBeLessThan(p.engine.stallDelay);
   });
 
-  it("restarts on a new starter press with the clutch open or the gearbox in neutral", () => {
+  it("requires neutral, full clutch and brake together on a new starter press", () => {
     const off = initialState({ rpm: 0 });
-    const unsafe = step(off, { ...idleInput, gear: 1, clutch: 0, starter: true });
-    expect(unsafe.engineMode).toBe("stalled");
-    const held = step(unsafe, { ...idleInput, gear: 1, starter: true });
-    expect(held.engineMode).toBe("stalled");
-    const released = step(held, { ...idleInput, gear: 1 });
-    const restarted = step(released, { ...idleInput, gear: 1, starter: true });
+    const request = { ...idleInput, brake: 0.5, starter: true };
+    for (const input of [{ ...request, clutch: 0.99 }, { ...request, brake: 0 }, { ...request, gear: 1 as const }]) {
+      const denied = step(off, input);
+      expect(denied.engineMode).toBe("stalled");
+      expect(step(denied, request).engineMode).toBe("stalled");
+    }
+    const restarted = step(off, request);
     expect(rpm(restarted)).toBeCloseTo(800);
     expect(restarted.engineMode).toBe("running");
-    expect(step(off, { ...idleInput, clutch: 0, starter: true }).engineMode).toBe("running");
   });
 
   it("launches with partial engagement and locks exactly once without chattering", () => {
@@ -123,7 +123,7 @@ describe("Phase 0 driving experiments", () => {
     function coast(gear: Exclude<Gear, 0>) {
       const speed = 10;
       const ratio = p.drivetrain.ratios[gear] * p.drivetrain.finalDrive;
-      const start = initialState({ speed, rpm: speed * ratio / p.vehicle.tireRadius / RPM_TO_RAD_PER_SECOND });
+      const start = initialState({ gear, speed, rpm: speed * ratio / p.vehicle.tireRadius / RPM_TO_RAD_PER_SECOND });
       const next = step(start, { ...idleInput, gear, clutch: 0 });
       expect(next.clutchMode).toBe("locked");
       expect(next.clutchTorque).toBeLessThan(0);
@@ -151,7 +151,7 @@ describe("Phase 0 driving experiments", () => {
     const { frames } = run(0.4, { gear: 1, throttle: 0.6, clutch: 0.53, handbrake: 1 });
     expect(frames[0].slipEnergy).toBeGreaterThan(0);
     expect(frames.every((s, i) => i === 0 || s.slipEnergy > frames[i - 1].slipEnergy)).toBe(true);
-    const backdrive = step(initialState({ speed: 8 }), { ...idleInput, gear: 1, clutch: 0.5 });
+    const backdrive = step(initialState({ speed: 8, gear: 1 }), { ...idleInput, gear: 1, clutch: 0.5 });
     expect(backdrive.clutchTorque).toBeLessThan(0);
     expect(backdrive.slipEnergy).toBeGreaterThan(0);
   });
@@ -202,7 +202,8 @@ describe("Phase 0 driving experiments", () => {
     const neutral = step(first, { ...attempt, gear: 0 });
     expect(neutral.gear).toBe(0);
     expect(neutral.clutchMode).toBe("disconnected");
-    expect(step(neutral, attempt).gear).toBe(2);
+    expect(step(neutral, attempt).gear).toBe(0);
+    expect(step(neutral, { ...attempt, clutch: 1 }).gear).toBe(2);
   });
 
   it("does not sustain locked idle creep when the accelerator is released", () => {
@@ -226,6 +227,52 @@ describe("Phase 0 driving experiments", () => {
     expect(stalled).toBeGreaterThanOrEqual(0);
     expect((stalled + 1) * FIXED_DT).toBeLessThan(3);
     expect(state.speed).toBe(0);
+  });
+
+  it("limits free revs deterministically near the redline and responds progressively to throttle", () => {
+    const wide = run(20, { throttle: 1 });
+    expect(rpm(wide.state)).toBeGreaterThan(6600);
+    expect(rpm(wide.state)).toBeLessThanOrEqual(p.engine.redlineRpm);
+    expect(wide.state).toStrictEqual(run(20, { throttle: 1 }).state);
+    expect(rpm(run(20, { throttle: .37 }).state)).toBeLessThan(rpm(run(20, { throttle: .49 }).state));
+  });
+
+  it("balances moderate throttle against clutch reaction torque while held on a slope", () => {
+    const { state } = run(20, { gear: 1, clutch: .61, throttle: .51, handbrake: 1, grade: .10 });
+    expect(state.speed).toBe(0);
+    expect(state.clutchMode).toBe("slipping");
+    expect(rpm(state)).toBeGreaterThan(800);
+    expect(rpm(state)).toBeLessThan(2500);
+    expect(rpm(state)).toBeLessThan(rpm(run(20, { throttle: .51 }).state));
+  });
+
+  it("respects the first-gear redline and dissipates only a few kJ in a normal launch", () => {
+    const launched = launch().state;
+    expect(launched.slipEnergy).toBeGreaterThan(1000);
+    expect(launched.slipEnergy).toBeLessThan(10000);
+    const full = run(35, { gear: 1, throttle: 1, clutch: 0 }, launched);
+    const speedLimit = p.engine.redlineRpm * RPM_TO_RAD_PER_SECOND * p.vehicle.tireRadius /
+      (p.drivetrain.ratios[1] * p.drivetrain.finalDrive);
+    expect(Math.max(...full.frames.map(s => s.speed))).toBeLessThanOrEqual(speedLimit);
+    const coast = run(2, { gear: 1, throttle: .01, clutch: 0 }, full.state);
+    expect(coast.state.speed).toBeLessThan(full.state.speed);
+  });
+
+  it("rejects every loaded neutral engagement without motion, stall or extra clutch heat", () => {
+    for (const speed of [0, 8]) {
+      for (const throttle of [0, .49]) {
+        const neutral = run(4, { throttle }, initialState({ speed })).state;
+        for (const gear of [1, 2, 3, 4, 5] as const) {
+          const input = { ...idleInput, throttle, clutch: 0 };
+          const coast = step(neutral, input);
+          const rejected = step(neutral, { ...input, gear });
+          expect(rejected).toStrictEqual({ ...coast, gearRejected: true });
+          expect(rejected.slipEnergy).toBe(neutral.slipEnergy);
+          expect(rejected.engineMode).toBe("running");
+          expect(step(neutral, { ...input, gear, clutch: 1 }).gear).toBe(gear);
+        }
+      }
+    }
   });
 
   it("replays identical tick inputs with an exactly equal full state", () => {

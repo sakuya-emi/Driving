@@ -1,9 +1,9 @@
 import * as T from "three";
-import parkedCarUrl from "./assets/parked-car.glb?url";
 
 interface ViewState {
   distance: number;
   grade: number;
+  suspension: number;
 }
 
 const loop = 160;
@@ -56,8 +56,6 @@ function track() {
     }
   }
   segment.add(trees, trunk);
-  // A recessed turnout keeps the parked model separated from the driving lane.
-  segment.add(box(4, .075, 15, 0x70606b, -6.5, -0.035, -22));
   return segment;
 }
 
@@ -81,17 +79,16 @@ function cabin() {
   const group = new T.Group();
   group.add(box(5.5, .25, .4, 0x251d2a, 0, -.64, -1.17));
   group.add(box(5.5, .025, .15, 0x7f525b, 0, -.51, -1.32));
-  const wheel = mesh(new T.TorusGeometry(.32, .037, 10, 38), 0x211a23);
-  wheel.position.set(-.41, -.58, -.97);
-  group.add(wheel, box(.49, .055, .05, 0x332832, -.41, -.59, -.96),
-    box(.07, .19, .06, 0x332832, -.41, -.68, -.96));
+  const wheel = mesh(new T.TorusGeometry(.145, .024, 10, 38), 0x211a23);
+  wheel.position.set(.28, -.255, -1.05);
+  group.add(wheel, box(.24, .032, .04, 0x332832, .28, -.26, -1.04),
+    box(.036, .11, .04, 0x332832, .28, -.313, -1.04));
   return group;
 }
 
 export function createCockpit(root: HTMLElement) {
   const canvas = root.querySelector("canvas")!;
   const message = root.querySelector<HTMLElement>(".cockpit-fallback")!;
-  const credit = root.querySelector<HTMLElement>("#car-credit")!;
   let renderer: T.WebGLRenderer;
   try {
     renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
@@ -118,7 +115,7 @@ export function createCockpit(root: HTMLElement) {
   });
   scene.add(road);
 
-  let state: ViewState = { distance: 0, grade: 0 };
+  let state: ViewState = { distance: 0, grade: 0, suspension: 0 };
   let lost = false;
   function render() {
     if (lost || !canvas.clientWidth || !canvas.clientHeight) return;
@@ -126,8 +123,9 @@ export function createCockpit(root: HTMLElement) {
     chunks.forEach((chunk, i) => { chunk.position.z = phase + (1 - i) * loop; });
     const slope = Math.atan(state.grade);
     road.rotation.x = slope;
-    camera.position.set(-1.85, 1.55, 0);
-    camera.rotation.x = slope * .74 - .065;
+    // The car stays in the left lane; the driver sits to the right of its center.
+    camera.position.set(-1.43, 1.55 - state.suspension * .065, 0);
+    camera.rotation.x = slope * .74 - .065 + state.suspension * .045;
     renderer.render(scene, camera);
   }
   new ResizeObserver(() => {
@@ -150,27 +148,9 @@ export function createCockpit(root: HTMLElement) {
     render();
   });
 
-  void import("three/addons/loaders/GLTFLoader.js").then(({ GLTFLoader }) =>
-    new GLTFLoader().loadAsync(parkedCarUrl)).then(({ scene: model }) => {
-    const bounds = new T.Box3().setFromObject(model);
-    const size = bounds.getSize(new T.Vector3());
-    const center = bounds.getCenter(new T.Vector3());
-    model.position.sub(center);
-    model.position.y += size.y / 2;
-    const car = new T.Group();
-    car.add(model);
-    car.scale.setScalar(3.8 / Math.max(size.x, size.y, size.z));
-    car.rotation.y = size.x > size.z ? Math.PI / 2 : 0;
-    car.position.set(-6.9, 0, -21);
-    chunks.forEach(chunk => chunk.add(car.clone(true)));
-    credit.hidden = false;
-    render();
-  }).catch(() => {
-    credit.hidden = true;
-  });
-
   return (next: ViewState) => {
-    if (next.distance === state.distance && next.grade === state.grade) return;
+    if (next.distance === state.distance && next.grade === state.grade &&
+        next.suspension === state.suspension) return;
     state = next;
     render();
   };

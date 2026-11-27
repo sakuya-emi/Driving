@@ -17,10 +17,10 @@
     <header class="toolbar">
       <h1>クラッチラボ</h1>
       <div class="tools">
-        <button type="button" id="grade" aria-pressed="false">平地</button>
+        <button type="button" id="grade" aria-label="勾配 0パーセント">勾配 0%</button>
         <button type="button" id="sound" aria-pressed="false">合成音 オフ</button>
         <button type="button" id="hold-assist" aria-label="保持アシスト" aria-pressed="false">保持 オフ</button>
-        <button type="button" id="tutorial-open">操作ガイド</button>
+        <button type="button" id="free-drive">自由練習</button>
         <button type="button" id="fullscreen" hidden>全画面</button>
         <button type="button" id="reset">リセット</button>
       </div>
@@ -38,6 +38,7 @@
         <g id="inset-flywheel"></g><g id="inset-disc"></g><g id="inset-pressure"></g>
         <g class="svg-labels" text-anchor="middle"><text x="67" y="111">フライホイール</text><text x="164" y="111">ディスク</text><text x="259" y="111">押圧板</text></g>
       </svg>
+      <p id="heat-warning" role="status" hidden>クラッチが熱くなっています</p>
     </figure>
     <section class="left-controls" aria-label="左手の操作">
       <div id="gear-control" class="shift-control">
@@ -56,16 +57,17 @@
         <svg viewBox="0 0 88 57" class="tachometer" aria-hidden="true">
           <path d="M18 50A28 28 0 1 1 70 50" class="tach-scale"/>
           <path d="M23 23l4 4m17-13v6m21 3-4 4" class="tach-ticks"/>
-          <path id="tach-needle" d="M44 39V16"/><circle cx="44" cy="39" r="3"/>
+          <g id="tach-bands"></g><path id="tach-needle" d="M44 39V16"/><circle cx="44" cy="39" r="3"/>
           <text x="44" y="55" text-anchor="middle">×1000 rpm</text>
         </svg>
         <div><strong id="cockpit-speed">0.0</strong><small>km/h</small></div>
-        <div><strong id="rpm">800</strong><small>rpm</small></div>
+        <div><strong id="rpm">0</strong><small>rpm · 教育用目安</small></div>
       </div>
-      <button type="button" id="starter" hidden>エンジン再始動</button>
+      <button type="button" id="starter" hidden>始動</button>
+      <button type="button" id="stall-continue" hidden>確認して続ける</button>
       <p id="message" role="status"></p>
     </div>
-    <section class="pedals" aria-label="右手のペダル">
+    <section class="pedals" aria-label="右足のペダル">
       <div id="clutch" class="pedal" role="slider" tabindex="0" aria-label="クラッチの踏み量" aria-valuemin="0" aria-valuemax="100" aria-orientation="vertical">
         <strong>クラッチ</strong><b id="clutch-value"></b><span class="pedal-track"><i class="pedal-fill"></i><i class="bite-band"></i></span><small>↑ ゆっくり戻す</small>
         <span class="pedal-mechanism" aria-hidden="true"><i></i><b></b></span>
@@ -79,11 +81,14 @@
         <span class="pedal-mechanism" aria-hidden="true"><i></i><b></b></span>
       </div>
     </section>
-    <footer><span>学習用モデル</span> <a id="car-credit" href="https://github.com/KhronosGroup/glTF-Sample-Assets/tree/main/Models/ToyCar" hidden>Toy Car · CC0</a></footer>
-    <div id="tutorial-shade" hidden></div>
-    <section id="tutorial" class="tutorial" aria-labelledby="tutorial-title" hidden>
-      <p id="tutorial-count"></p><h2 id="tutorial-title"></h2><p id="tutorial-text"></p>
-      <div><button type="button" id="tutorial-skip">閉じる</button><button type="button" id="tutorial-next">次へ</button></div>
+    <footer>学習用モデル</footer>
+    <section id="lesson" aria-labelledby="lesson-title">
+      <div class="lesson-top"><label for="lesson-select">レッスン</label><select id="lesson-select"></select><span id="lesson-progress"></span></div>
+      <h2 id="lesson-title"></h2><p id="lesson-text"></p>
+      <div class="lesson-bottom">
+        <details><summary>用語</summary><span id="lesson-term"></span></details>
+        <span id="lesson-hint" role="status"></span><button id="lesson-action" type="button"></button>
+      </div>
     </section>
   </main>
   <script type="module" src="/src/lab/main.ts"></script>

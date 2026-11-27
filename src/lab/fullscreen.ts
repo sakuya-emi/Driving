@@ -48,7 +48,7 @@ export function setupFullscreen(cockpit: HTMLElement, interrupt: () => void) {
     void enter();
     entry.hidden = true;
     cockpit.inert = false;
-    cockpit.querySelector<HTMLElement>("#tutorial:not([hidden]) #tutorial-next")?.focus({ preventScroll: true });
+    cockpit.querySelector<HTMLElement>("#lesson:not([hidden]) #lesson-action")?.focus({ preventScroll: true });
   }, { once: true });
   retry.addEventListener("click", () => { void enter(); });
   document.addEventListener("fullscreenchange", fullscreenChanged);

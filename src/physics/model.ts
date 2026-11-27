@@ -24,13 +24,23 @@ export function engineTorque(speed: number, throttle: number, idleAssist = true)
   const idleCorrection = (loss + p.engine.idleGain * (idleSpeed - speed)) *
     (1 - unit(throttle / p.engine.idleThrottleFade));
   const idle = idleAssist ? Math.min(p.engine.idleTorqueLimit, Math.max(0, idleCorrection)) : 0;
-  return throttle * fullTorque - (1 - throttle) * loss + idle;
+  // At partial throttle the available air charge tapers sooner with rpm.
+  // The curve still limits output at low rpm and at full load.
+  const noLoadRpm = p.engine.idleRpm +
+    (p.engine.redlineRpm - p.engine.idleRpm) * throttle ** p.engine.throttleRpmExponent;
+  const combustionNet = throttle * fullTorque - (1 - throttle) * loss;
+  const airflowLimit = (p.engine.airflowSlope + p.engine.fullLoadAirflowGain * throttle ** 5) * (noLoadRpm - rpm);
+  return (throttle === 0 ? -loss : Math.min(combustionNet, airflowLimit)) + idle;
+}
+
+export function clutchClampFraction(pedal: number) {
+  const travel = (p.clutch.bitePedal - pedal) /
+    (p.clutch.bitePedal - p.clutch.fullClampPedal);
+  return unit(travel) ** p.clutch.clampExponent;
 }
 
 export function clutchCapacity(pedal: number) {
-  const travel = (p.clutch.bitePedal - pedal) /
-    (p.clutch.bitePedal - p.clutch.fullClampPedal);
-  const clampForce = p.clutch.maxClampForce * unit(travel) ** p.clutch.clampExponent;
+  const clampForce = p.clutch.maxClampForce * clutchClampFraction(pedal);
   const normalMoment = clampForce * p.clutch.effectiveRadius * p.clutch.frictionFaces;
   return {
     dynamic: p.clutch.dynamicFriction * normalMoment,
@@ -39,7 +49,12 @@ export function clutchCapacity(pedal: number) {
 }
 
 export function canShift(current: Gear, requested: Gear, clutch: number): boolean {
-  return current === requested || current === 0 || requested === 0 || clutchCapacity(unit(clutch)).static === 0;
+  return current === requested || requested === 0 ||
+    clutchClampFraction(unit(clutch)) < p.clutch.shiftClampLimit;
+}
+
+export function canStart(input: Pick<DriverInput, "gear" | "clutch" | "brake">): boolean {
+  return input.gear === 0 && input.clutch === 1 && input.brake > 0;
 }
 
 export function transmissionRatio(gear: Gear): number {

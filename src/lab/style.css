@@ -124,16 +124,6 @@ button[aria-pressed=true] { color: #ffe1a4; background: #3d2935; border-color: #
 footer { position: absolute; bottom: max(4px, env(safe-area-inset-bottom)); right: var(--right); color: #e4cbd3; font-size: 9px; }
 footer a { color: inherit; margin-left: 5px; }
 .cockpit-fallback { position: absolute; top: 44%; left: var(--left); max-width: 56%; background: var(--glass); padding: 7px; font-size: 11px; border-radius: 5px; }
-#tutorial-shade { position: fixed; z-index: 3; inset: 0; background: #120f1ae0; }
-.tutorial {
-  position: absolute; z-index: 4; top: clamp(70px, 28vh, 200px); left: 50%; transform: translateX(-50%);
-  width: min(380px, 86vw); background: #302338; border: 1px solid #ebcaa6; border-radius: 12px; padding: 13px;
-}
-.tutorial h2 { font-size: clamp(16px, 2.9vw, 23px); margin: 3px 0; }
-.tutorial p { font-size: 12px; line-height: 1.55; margin: 0 0 5px; }
-#tutorial-count { color: var(--accent); font-size: 10px; }
-.tutorial div { display: flex; justify-content: flex-end; gap: 6px; }
-#tutorial-next { background: #ffd295; color: #2c2130; }
 @media (orientation: landscape) and (max-height: 500px) {
   .cockpit { --bottom: max(20px, calc(env(safe-area-inset-bottom) + 13px)); }
   .clutch-inset, .readouts { top: 53px; }
@@ -145,7 +135,6 @@ footer a { color: inherit; margin-left: 5px; }
   .gate { height: 65px; }
   .dashboard { gap: 5px; }
   .instruments { left: 43%; }
-  .tutorial { top: 26%; width: min(370px, 60vw); padding: 8px 10px; }
 }
 @media (orientation: portrait) and (max-width: 600px) {
   .toolbar { align-items: flex-start; flex-direction: column; }
@@ -155,7 +144,6 @@ footer a { color: inherit; margin-left: 5px; }
   .pedal { padding-left: 5px; }
   .instruments { bottom: calc(var(--bottom) + clamp(110px, 26vh, 216px)); }
   #message { max-width: 70vw; }
-  .tutorial { top: 33%; }
 }
 @media (max-width: 410px) {
   .pedal small { white-space: normal; }
@@ -218,3 +206,47 @@ footer a { color: inherit; margin-left: 5px; }
   .tools { flex-wrap: wrap; }
   .tools button { padding-inline: 6px; }
 }
+
+/* The pedal pivot stays in place; the foot pad travels down and into the footwell. */
+.pedal-mechanism {
+  transform: rotateX(calc(var(--travel, 0) * -31deg)) rotateZ(calc(var(--travel, 0) * -14deg))
+    scaleY(calc(1 + var(--travel, 0) * .48));
+}
+@media (prefers-reduced-motion: reduce) { .pedal-mechanism { transform: none; } }
+
+#lesson {
+  position: absolute; top: clamp(45px, 14vh, 109px); left: 50%; transform: translateX(-50%);
+  width: min(54%, 500px); padding: 8px 11px; border: 1px solid #d7b292a6; border-radius: 9px;
+  background: #2a2132f2; z-index: 2;
+}
+.lesson-top, .lesson-bottom { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lesson-top { color: #ffd295; font-size: 10px; }
+#lesson-select { min-width: 0; color: inherit; background: #342a3b; border: 1px solid #a8889680; border-radius: 5px; font-size: 12px; }
+#lesson h2 { margin: 3px 0; font-size: clamp(13px, 2.2vw, 21px); }
+#lesson-text { margin: 3px 0; font-size: 12px; line-height: 1.45; }
+.lesson-bottom { justify-content: space-between; font-size: 10px; }
+.lesson-bottom details span { position: absolute; margin-top: 3px; left: 6px; right: 6px; padding: 5px; background: #302338; border: 1px solid var(--line); }
+#lesson-action { min-height: 28px; padding: 3px 8px; margin-left: auto; }
+#lesson-action:enabled { background: #ffd295; color: #2c2130; }
+#lesson-action:disabled { opacity: .55; }
+#lesson-hint { color: #ffe0a6; }
+.lesson-locked { opacity: .40; }
+.lesson-target, .start-missing { outline: 2px solid #ffcc73; outline-offset: 2px; }
+.start-missing { box-shadow: 0 0 8px #ffcc7399; }
+#starter:disabled { opacity: .58; }
+.heat-warning { border-color: #ff7b62; }
+.heat-warning figcaption span { color: #ffaf99; }
+.tach-band { fill: none; stroke-width: 2; opacity: .74; }
+.band-idle { stroke: #adc1eb; }.band-launch { stroke: #8de4af; }.band-hill { stroke: #ffe292; }
+.band-shift { stroke: #ffa85f; }.band-red { stroke: #fc655c; }
+.tach-band.target { stroke-width: 4; opacity: 1; }
+#tach-needle.on-target { stroke: #a9ffc5; stroke-width: 3; }
+@media (orientation: landscape) and (max-height: 500px) {
+  #lesson { width: min(50%, 390px); padding: 5px 8px; }
+  #lesson-text { font-size: 10px; }
+  #lesson-select { max-width: 105px; font-size: 10px; }
+}
+@media (orientation: portrait) and (max-width: 600px) {
+  #lesson { top: 33%; width: 90%; }
+}
+#heat-warning { margin: 0; color: #ffbb9f; font-size: 9px; }

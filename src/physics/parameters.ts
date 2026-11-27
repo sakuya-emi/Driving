@@ -16,7 +16,11 @@ export const parameters = {
     fullThrottle: [[0, 0], [500, 38], [800, 63], [1500, 97], [2500, 124],
       [3500, 140], [4500, 150], [5500, 143], [6500, 122], [7000, 0]],
     lossConstant: 9, // Educational assumption, Nm at closed throttle.
-    lossSlope: 0.035, // Educational assumption, Nm per rad/s.
+    redlineRpm: 6800, // Educational limit for powered operation.
+    throttleRpmExponent: 1.7, // Educational part-throttle response.
+    fullLoadAirflowGain: 0.09, // Keeps rated torque available at full throttle.
+    airflowSlope: 0.018, // Educational torque taper, Nm/rpm.
+    lossSlope: 0.055, // Educational assumption, Nm per rad/s.
   },
   clutch: {
     staticFriction: 0.34, // Educational assumption, dry clutch.
@@ -27,6 +31,7 @@ export const parameters = {
     bitePedal: 0.7, // Educational assumption, starts contacting below 70% depressed.
     fullClampPedal: 0.15, // Educational assumption, fully clamped at or below 15%.
     clampExponent: 2, // Educational assumption, progressive engagement.
+    shiftClampLimit: 0.05, // Training interlock fraction of maximum clamp load.
     syncTolerance: 1e-8, // Numerical threshold only, rad/s.
   },
   drivetrain: {
