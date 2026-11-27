@@ -216,7 +216,7 @@ footer a { color: inherit; margin-left: 5px; }
 @media (prefers-reduced-motion: reduce) { .pedal-mechanism { transform: none; } }
 
 #lesson {
-  position: absolute; top: clamp(45px, 14vh, 109px); left: 50%; transform: translateX(-50%);
+  position: absolute; bottom: calc(var(--bottom) + 98px); left: 50%; transform: translateX(-50%);
   width: min(54%, 500px); padding: 8px 11px; border: 1px solid #d7b292a6; border-radius: 9px;
   background: #2a2132f2; z-index: 2;
 }
@@ -237,9 +237,7 @@ footer a { color: inherit; margin-left: 5px; }
 #starter:disabled { opacity: .58; }
 .heat-warning { border-color: #ff7b62; }
 .heat-warning figcaption span { color: #ffaf99; }
-.tach-band { fill: none; stroke-width: 2; opacity: .74; }
-.band-idle { stroke: #adc1eb; }.band-launch { stroke: #8de4af; }.band-hill { stroke: #ffe292; }
-.band-shift { stroke: #ffa85f; }.band-red { stroke: #fc655c; }
+.tach-band { fill: none; stroke: var(--band-color); stroke-width: 2; opacity: .74; }
 .tach-band.target { stroke-width: 4; opacity: 1; }
 #tach-needle.on-target { stroke: #a9ffc5; stroke-width: 3; }
 @media (orientation: landscape) and (max-height: 500px) {
@@ -248,7 +246,7 @@ footer a { color: inherit; margin-left: 5px; }
   #lesson-select { max-width: 105px; font-size: 10px; }
 }
 @media (orientation: portrait) and (max-width: 600px) {
-  #lesson { top: 33%; width: 90%; }
+  #lesson { top: 38%; bottom: auto; width: 90%; }
 }
 #heat-warning { margin: 0; color: #ffbb9f; font-size: 9px; }
 
@@ -282,3 +280,22 @@ footer a { color: inherit; margin-left: 5px; }
   #guide p { font-size: 10px; }
   #guide-list { font-size: 9px; }
 }
+
+.tach-labels {
+  order: 3; display: grid; grid-template-columns: repeat(2, max-content); gap: 2px 5px;
+  margin: 0; padding: 4px 6px; border-radius: 6px; background: var(--glass);
+  list-style: none; color: #e1c9c8; font-size: clamp(8px, 1.2vw, 10px); font-variant-numeric: tabular-nums;
+}
+.tach-labels li { padding-inline: 3px; border-inline-start: 2px solid var(--band-color); }
+.tach-labels .target { color: #fff7e8; background: #584138; font-weight: 800; }
+.band-idle { --band-color: #adc1eb; }
+.band-launch { --band-color: #8de4af; }
+.band-hill { --band-color: #ffe292; }
+.band-shift { --band-color: #ffa85f; }
+.band-red { --band-color: #fc655c; }
+
+#stall-restart { max-width: min(37vw, 285px); margin: 0; padding: 5px 6px; border-radius: 6px; background: var(--glass); color: #ffe0a5; font-size: 10px; }
+@media (orientation: portrait) and (max-width: 600px) {
+  #stall-restart { max-width: 65vw; }
+}
+.restart-steps { margin: 4px 0; color: #ffe0a5; font-size: 10px; }

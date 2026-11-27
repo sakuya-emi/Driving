@@ -18,6 +18,7 @@ export function setupGuide(restore: (frame: Frame) => void, leave: () => void) {
   let held = 0;
   let armed = false;
   let failure = false;
+  let stalled = false;
   let completed = false;
   let caution = "";
   let previous: Frame | undefined;
@@ -45,6 +46,7 @@ export function setupGuide(restore: (frame: Frame) => void, leave: () => void) {
     retry.hidden = completed;
     finish.hidden = !completed;
     hint.textContent = caution;
+    document.getElementById("guide-restart")!.hidden = !stalled;
   }
 
   function begin(index: number, frame?: Frame) {
@@ -52,7 +54,7 @@ export function setupGuide(restore: (frame: Frame) => void, leave: () => void) {
     checkIndex = 0;
     held = 0;
     armed = false;
-    failure = completed = false;
+    failure = completed = stalled = false;
     previous = frame;
     caution = "";
     if (!frame) restore(step().initial());
@@ -70,6 +72,7 @@ export function setupGuide(restore: (frame: Frame) => void, leave: () => void) {
   finish.addEventListener("click", leave);
 
   return {
+    reset: () => begin(0),
     setActive(on: boolean) {
       active = on;
       if (on) begin(0);
@@ -80,10 +83,10 @@ export function setupGuide(restore: (frame: Frame) => void, leave: () => void) {
     touch(control: Control) { if (active && allow(control)) armed = true; },
     band: (): Band | undefined => active ? step().band : undefined,
     hint(text: string) { if (active) { caution = text; hint.textContent = text; } },
-    afterTick(frame: TutorialFrame, stalled: boolean) {
+    afterTick(frame: TutorialFrame, justStalled: boolean) {
       if (!active || failure || completed) return;
-      const issue = stalled ? (step().stall ?? diagnoseStall(frame)) : step().failure?.(frame);
-      if (issue) { failure = true; caution = issue; paint(); return; }
+      const issue = justStalled ? (step().stall ?? diagnoseStall(frame)) : step().failure?.(frame);
+      if (issue) { failure = true; stalled = justStalled; caution = issue; paint(); return; }
       const help = step().hint?.(frame, checkIndex);
       if (help) { caution = help; hint.textContent = help; }
       const check = step().checks[checkIndex];

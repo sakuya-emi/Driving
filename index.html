@@ -12,8 +12,9 @@
     <span>クラッチラボ</span><strong>タップして開始</strong><small>スマートフォンは横向きでプレイ</small>
   </button>
   <main id="cockpit" class="cockpit">
-    <canvas aria-label="夕暮れの道路を見渡す運転席視点" role="img"></canvas>
-    <p class="cockpit-fallback" hidden>3D表示を利用できません。計器とペダルで発進を試せます。</p>
+    <canvas id="road-3d" aria-label="夕暮れの道路を見渡す運転席視点" role="img"></canvas>
+    <canvas id="road-fallback" aria-label="夕暮れの道路を見渡す運転席視点（軽量表示）" role="img" hidden></canvas>
+    <p class="cockpit-fallback" hidden>軽量表示で走行しています</p>
     <header class="toolbar">
       <h1>クラッチラボ</h1>
       <div class="tools">
@@ -32,7 +33,7 @@
       <span>移動 <b id="distance">0.0</b> m</span>
     </div>
     <figure id="clutch-inset" class="clutch-inset">
-      <figcaption>クラッチの中 <span>発熱 <b id="energy">0.0</b> kJ</span></figcaption>
+      <figcaption>クラッチの中 <span>蓄熱 <b id="energy">0.0</b> kJ</span></figcaption>
       <svg viewBox="0 0 328 116" role="img" aria-label="フライホイール、クラッチディスク、押圧板">
         <path d="M23 52H305" class="shaft"/>
         <g id="inset-flywheel"></g><g id="inset-disc"></g><g id="inset-pressure"></g>
@@ -63,10 +64,12 @@
         <div><strong id="cockpit-speed">0.0</strong><small>km/h</small></div>
         <div><strong id="rpm">0</strong><small>rpm · 教育用目安</small></div>
       </div>
+      <ul class="tach-labels" id="tach-labels" aria-label="回転計の目安（rpm）"></ul>
       <button type="button" id="starter" aria-describedby="start-checks" hidden>始動</button>
       <div id="start-checks" hidden><span id="start-gear"></span><span id="start-clutch"></span><span id="start-brake"></span></div>
-      <button type="button" id="stall-continue" hidden>確認して続ける</button>
+      <button type="button" id="stall-continue" hidden>再始動の操作へ</button>
       <p id="message" role="status"></p>
+      <p id="stall-restart" hidden>再始動は N → クラッチを踏む → ブレーキで保持 → 始動。</p>
     </div>
     <section class="pedals" aria-label="右足のペダル">
       <div id="clutch" class="pedal" role="slider" tabindex="0" aria-label="クラッチの踏み量" aria-valuemin="0" aria-valuemax="100" aria-orientation="vertical">
@@ -88,12 +91,14 @@
       <h2 id="guide-title"></h2><p id="guide-text"></p>
       <ol id="guide-list"></ol>
       <p id="guide-hint" role="status"></p>
+      <p id="guide-restart" class="restart-steps" hidden>再始動は N → クラッチを踏む → ブレーキで保持 → 始動。</p>
       <button id="guide-retry" type="button">このステップをやり直す</button>
       <button id="guide-finish" type="button" hidden>自由練習へ</button>
     </section>
     <section id="lesson" aria-labelledby="lesson-title" hidden>
       <div class="lesson-top"><button id="return-guide" type="button">初期チュートリアル</button><label for="lesson-select" class="visually-hidden">レッスン</label><select id="lesson-select"></select><span id="lesson-progress"></span></div>
       <h2 id="lesson-title"></h2><p id="lesson-context"></p><p id="lesson-text"></p>
+      <p id="lesson-restart" class="restart-steps" hidden>再始動は N → クラッチを踏む → ブレーキで保持 → 始動。</p>
       <div class="lesson-bottom">
         <details><summary>用語</summary><span id="lesson-term"></span></details>
         <span id="lesson-hint" role="status"></span><button id="lesson-action" type="button"></button>

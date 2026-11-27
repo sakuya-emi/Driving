@@ -40,8 +40,9 @@ export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => v
 
   const lesson = () => lessons[Number(select.value)];
   const current = () => activeChecks[index];
+  const handoff = () => stage === 0 && waiting === "done";
   function allowed(id: Control) {
-    if (!active) return true;
+    if (!active || handoff()) return true;
     if (stage === 0 || waiting || finished) return false;
     return stage !== 1 || current().controls.includes(id);
   }
@@ -53,16 +54,17 @@ export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => v
       node.classList.toggle("lesson-locked", node.inert);
       node.classList.toggle("lesson-target", active && stage === 1 && allowed(id));
     }
-    for (const id of ["grade", "reset", "hold-assist"]) $(id).inert = active;
+    for (const id of ["grade", "hold-assist"]) $(id).inert = active;
     if (!active) return;
     const item = current();
+    $("lesson-restart").hidden = waiting !== "stall" && waiting !== "retry";
     $("lesson-term").textContent = terms[Number(select.value)];
     progress.textContent = `${Number(select.value) + 1} / ${lessons.length} · ${stages[stage]} · ${index + 1} / ${activeChecks.length}`;
-    title.textContent = waiting === "timeout" ? "お手本を再試行" : finished ? "レッスン完了" : waiting === "stall" || waiting === "retry" ? "エンストの理由" : item.title;
+    title.textContent = handoff() ? "お手本クリア" : waiting === "timeout" ? "お手本を再試行" : finished ? "レッスン完了" : waiting === "stall" || waiting === "retry" ? "エンストの理由" : item.title;
     const seed = (stage === 3 ? lesson().sequence?.() : undefined) ?? lesson().seed();
     $("lesson-context").textContent = seed.state.engineMode === "running" ?
       "このレッスンはエンジン始動済みから始まります。" : "";
-    explain.textContent = waiting === "timeout" ? "目標に届かなかったため、この操作を再生し直します。" : finished ? "操作と車の反応を確認できました。" : waiting === "stall" || waiting === "retry" ?
+    explain.textContent = handoff() ? "お手本はここまで。今の車の状態から、自分で続きを操作できます。" : waiting === "timeout" ? "目標に届かなかったため、この操作を再生し直します。" : finished ? "操作と車の反応を確認できました。" : waiting === "stall" || waiting === "retry" ?
       "つながったクラッチ越しに車輪がエンジンを引き下ろし、燃焼を続けられる回転を下回りました。" : item.explain;
     action.disabled = !waiting && !finished;
     action.textContent = finished ? (Number(select.value) + 1 < lessons.length ? "次のレッスン" : "自由練習へ") :
@@ -125,12 +127,14 @@ export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => v
     }
   });
   return {
+    inHandoff: handoff,
+    reset: () => startStage(0),
     setActive(on: boolean) {
       active = on;
       if (on) startStage(0);
       else paint();
     },
-    armed: () => !active || (!waiting && armed),
+    armed: () => !active || handoff() || (!waiting && armed),
     allow: allowed,
     band: (): Band | undefined => active ? current().band : undefined,
     touch(id: Control) {
@@ -154,7 +158,7 @@ export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => v
       }
       if (!item.done(frame)) accumulated = 0;
       else accumulated += FIXED_DT;
-      const required = stage === 0 ? .18 : .05;
+      const required = item.hold ?? (stage === 0 ? .18 : .05);
       if (accumulated >= required) advance(frame);
       else if (stage === 0 && elapsed > 15) { waiting = "timeout"; paint(); }
     },

@@ -1,13 +1,7 @@
 import * as T from "three";
 
-interface ViewState {
-  distance: number;
-  grade: number;
-  suspension: number;
-}
-
-const loop = 160;
-const repeatPosition = (distance: number) => ((distance % loop) + loop) % loop;
+import { roadLoop as loop, roadPhase } from "./road-position";
+import type { RoadView } from "./road-view";
 
 function mesh(geometry: T.BufferGeometry, color: number) {
   return new T.Mesh(geometry, new T.MeshLambertMaterial({ color }));
@@ -30,6 +24,7 @@ function track() {
     for (let x = 3; x < loop; x += 10) {
       segment.add(box(0.13, 0.73, 0.13, 0x736571, side * 5.3, 0.36, -x));
       segment.add(box(0.17, 0.12, 0.10, 0xffb96e, side * 5.2, 0.63, -x + 0.02));
+      segment.add(box(0.09, 0.02, 0.34, 0xffd687, side * 0.10, 0.035, -x));
     }
   }
   const trees = new T.InstancedMesh(new T.ConeGeometry(1, 3, 5),
@@ -86,15 +81,13 @@ function cabin() {
   return group;
 }
 
-export function createCockpit(root: HTMLElement) {
-  const canvas = root.querySelector("canvas")!;
-  const message = root.querySelector<HTMLElement>(".cockpit-fallback")!;
+export function createCockpit(canvas: HTMLCanvasElement, available: (enabled: boolean) => void) {
   let renderer: T.WebGLRenderer;
   try {
     renderer = new T.WebGLRenderer({ canvas, alpha: true, antialias: true, powerPreference: "low-power" });
     renderer.setPixelRatio(Math.min(devicePixelRatio || 1, 1.5));
   } catch {
-    message.hidden = false;
+    available(false);
     return null;
   }
   const scene = new T.Scene();
@@ -115,11 +108,11 @@ export function createCockpit(root: HTMLElement) {
   });
   scene.add(road);
 
-  let state: ViewState = { distance: 0, grade: 0, suspension: 0 };
+  let state: RoadView = { distance: 0, grade: 0, suspension: 0 };
   let lost = false;
   function render() {
     if (lost || !canvas.clientWidth || !canvas.clientHeight) return;
-    const phase = repeatPosition(state.distance);
+    const phase = roadPhase(state.distance);
     chunks.forEach((chunk, i) => { chunk.position.z = phase + (1 - i) * loop; });
     const slope = Math.atan(state.grade);
     road.rotation.x = slope;
@@ -140,15 +133,15 @@ export function createCockpit(root: HTMLElement) {
   canvas.addEventListener("webglcontextlost", event => {
     event.preventDefault();
     lost = true;
-    message.hidden = false;
+    available(false);
   });
   canvas.addEventListener("webglcontextrestored", () => {
     lost = false;
-    message.hidden = true;
+    available(true);
     render();
   });
 
-  return (next: ViewState) => {
+  return (next: RoadView) => {
     if (next.distance === state.distance && next.grade === state.grade &&
         next.suspension === state.suspension) return;
     state = next;
