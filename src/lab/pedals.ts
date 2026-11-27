@@ -110,12 +110,14 @@ export function bindPedals(elements: Record<Pedal, HTMLElement>, read: () => Dri
     },
     reset() {
       const captured = [...active];
+      const interrupted = names.filter(name => isHeld(name) || returning.has(name));
       active.clear();
       returning.clear();
       for (const keys of activeKeys.values()) keys.clear();
       for (const [id, pointer] of captured) {
         if (elements[pointer.name].hasPointerCapture(id)) elements[pointer.name].releasePointerCapture(id);
       }
+      return interrupted;
     },
   };
 }

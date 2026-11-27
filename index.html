@@ -8,6 +8,9 @@
   <title>クラッチラボ | MT発進シミュレーター</title>
 </head>
 <body>
+  <button type="button" id="enter-play" class="enter-play">
+    <span>クラッチラボ</span><strong>タップして開始</strong><small>スマートフォンは横向きでプレイ</small>
+  </button>
   <main id="cockpit" class="cockpit">
     <canvas aria-label="夕暮れの道路を見渡す運転席視点" role="img"></canvas>
     <p class="cockpit-fallback" hidden>3D表示を利用できません。計器とペダルで発進を試せます。</p>
@@ -18,9 +21,11 @@
         <button type="button" id="sound" aria-pressed="false">合成音 オフ</button>
         <button type="button" id="hold-assist" aria-label="保持アシスト" aria-pressed="false">保持 オフ</button>
         <button type="button" id="tutorial-open">操作ガイド</button>
+        <button type="button" id="fullscreen" hidden>全画面</button>
         <button type="button" id="reset">リセット</button>
       </div>
     </header>
+    <p class="rotate-hint">スマートフォンを横向きにすると操作しやすくなります</p>
     <div class="readouts" aria-label="車両の状態">
       <span id="status" role="status"></span>
       <span id="stall" role="status" hidden>エンスト</span>

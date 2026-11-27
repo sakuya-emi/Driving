@@ -77,5 +77,14 @@ export function bindShifter(gate: HTMLElement, lever: HTMLButtonElement, read: (
     event.preventDefault();
   });
   render();
-  return render;
+  return {
+    render,
+    cancel() {
+      if (!drag) return;
+      const { id } = drag;
+      drag = null;
+      if (lever.hasPointerCapture(id)) lever.releasePointerCapture(id);
+      render();
+    },
+  };
 }

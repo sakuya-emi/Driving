@@ -6,6 +6,7 @@ import { canShift, clutchCapacity } from "../physics/model";
 import { bindPedals, inBiteBand } from "./pedals";
 import { bindShifter } from "./shifter";
 import { setupTutorial } from "./tutorial";
+import { setupFullscreen } from "./fullscreen";
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const cockpitRoot = get("cockpit");
@@ -97,7 +98,7 @@ function requestGear(gear: Gear) {
   text(message, "");
 }
 
-const renderShifter = bindShifter(get("gate"), get("shifter"), () => state.gear, requestGear);
+const shifter = bindShifter(get("gate"), get("shifter"), () => state.gear, requestGear);
 
 function render() {
   const rpm = state.engineSpeed / RPM_TO_RAD_PER_SECOND;
@@ -123,7 +124,7 @@ function render() {
   const blend = heat < 0.5 ? heat * 2 : (heat - 0.5) * 2;
   const color = ramp[0].map((start, channel) => Math.round(start + (ramp[1][channel] - start) * blend));
   inset.style.setProperty("--disc-color", `rgb(${color.join(", ")})`);
-  renderShifter();
+  shifter.render();
   cockpit?.({ distance, grade: appliedGrade });
 
   if (audio) {
@@ -188,6 +189,7 @@ starter.addEventListener("click", () => {
 });
 get("reset").addEventListener("click", () => {
   pedalInput.reset();
+  shifter.cancel();
   state = initialState();
   distance = appliedGrade = engineAngle = inputAngle = heat = remainder = pulseUntil = 0;
   starterQueued = false;
@@ -221,13 +223,27 @@ document.addEventListener("keydown", event => {
   if (/^[0-5]$/.test(event.key)) { requestGear(Number(event.key) as Gear); return; }
 
 });
+function interruptInput() {
+  const held = pedalInput.reset();
+  shifter.cancel();
+  if (!holdAssist || get("tutorial").hidden !== true) {
+    updateControls({ throttle: 0, brake: 0, clutch: 0 });
+  } else {
+    const update: Partial<Record<"throttle" | "brake" | "clutch", number>> = {};
+    for (const name of held) update[name] = 0;
+    updateControls(update);
+  }
+}
+
 document.addEventListener("visibilitychange", () => {
   previousFrame = null;
+  if (document.hidden) interruptInput();
   if (document.hidden && audio) audio.gain.gain.value = 0;
 });
 updateControls(initialControls);
 render();
 setupTutorial(renderAssist);
+setupFullscreen(cockpitRoot, interruptInput);
 requestAnimationFrame(frame);
 void import("./cockpit").then(({ createCockpit }) => {
   cockpit = createCockpit(cockpitRoot);
