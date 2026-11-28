@@ -154,7 +154,7 @@ const hillBite: Checkpoint = {
   demo: (f, t) => ({ throttle: .62, clutch: Math.max(.49, f.input.clutch - .37 * t) }),
 };
 const releaseOnHill: Checkpoint = {
-  title: "沈みを感じたら解除し、坂を登る", explain: "保持を外して前に動いたら、クラッチをつなぎ切ります。同期すれば滑り発熱が止まります。",
+  title: "沈みを感じたら解除し、坂を登る", explain: "保持を外して前に動いたら、クラッチをつなぎ切ります。同期するとクラッチの蓄熱が下がり始めます。",
   controls: ["handbrake", "clutch", "throttle"], band: "hill",
   done: f => f.input.handbrake === 0 && f.state.speed > 0 && f.distance >= 8 && f.state.clutchMode === "locked",
   demo: (_, t) => ({ handbrake: 0, throttle: t < .8 ? .62 : .65, clutch: Math.max(0, .49 - Math.max(0, t - .45) * .24) }),

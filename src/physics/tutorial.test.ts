@@ -15,17 +15,31 @@ it("snaps a single gesture to both endpoints even from the bottom edge", () => {
   }
 });
 
+it("checks a controlled stroke and return on each introductory pedal", () => {
+  for (const lesson of tutorialSteps.filter(stage => stage.practice)) {
+    const start = lesson.initial();
+    const idle = { ...start, rollback: 0, suspension: 0 };
+    const pressed = { ...idle, input: { ...idle.input, [lesson.practice!]: .75 } };
+    expect(lesson.checks[0].met(idle)).toBe(false);
+    expect(lesson.checks[0].met(pressed)).toBe(true);
+    expect(lesson.checks[1].met(pressed)).toBe(false);
+    expect(lesson.checks[1].met(idle)).toBe(true);
+    expect(lesson.behind(pressed)).not.toBe(lesson.behind(idle));
+  }
+});
+
 it("completes all six initial tutorial steps through physical checkpoints", () => {
+  const driving = tutorialSteps.filter(stage => !stage.practice);
   let frame: TutorialFrame;
   let checkIndex = 0;
   let held = 0;
   function reset(index: number) {
-    if (!tutorialSteps[index].keepPrevious) frame = { ...tutorialSteps[index].initial(), rollback: 0, suspension: 0 };
+    if (!driving[index].keepPrevious) frame = { ...driving[index].initial(), rollback: 0, suspension: 0 };
     checkIndex = 0;
     held = 0;
   }
   function drive(index: number, seconds: number, inputs: Partial<DriverInput> | ((time: number) => Partial<DriverInput>)) {
-    const current = tutorialSteps[index];
+    const current = driving[index];
     for (let t = 0; t < seconds; t += FIXED_DT) {
       const input = { ...frame.input, starter: false, ...(typeof inputs === "function" ? inputs(t) : inputs) };
       const state = step(frame.state, input);
@@ -43,7 +57,7 @@ it("completes all six initial tutorial steps through physical checkpoints", () =
   }
   const complete = (i: number) => expect(checkIndex,
     `step ${i + 1}, rpm=${Math.round(frame.state.engineSpeed * 60 / (2 * Math.PI))}, speed=${frame.state.speed}, gear=${frame.state.gear}, heat=${frame.state.slipEnergy}, engine=${frame.state.engineMode}`)
-    .toBe(tutorialSteps[i].checks.length);
+    .toBe(driving[i].checks.length);
 
   reset(0);
   drive(0, 1.2, t => ({ clutch: .91, starter: t < .05 }));

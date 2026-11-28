@@ -65,6 +65,8 @@ let starterQueued = false;
 let audio: { context: AudioContext; oscillator: OscillatorNode; gain: GainNode } | undefined;
 let audible = false;
 let holdAssist = false;
+let guideAssist = true;
+const assistEnabled = () => mode === "guide" ? guideAssist : mode === "free" && holdAssist;
 const assist = get("hold-assist");
 
 const plates = ["flywheel", "disc", "pressure"].map(name => document.querySelector(`#inset-${name}`));
@@ -154,6 +156,7 @@ function render() {
   text(get("cockpit-speed"), (Math.abs(state.speed) < 0.05 / 3.6 ? 0 : state.speed * 3.6).toFixed(1));
   text(get("distance"), distance.toFixed(1));
   text(get("energy"), (heat / 1000).toFixed(1));
+  text(get("wheel-force"), `車輪に伝わる力 ${Math.round(state.wheelTorque / parameters.vehicle.tireRadius)} N`);
   text(get("gear-value"), state.gear === 0 ? "N" : String(state.gear));
   status.dataset.mode = state.clutchMode;
   text(status, { disconnected: "切断", locked: "同期", slipping: "滑り" }[state.clutchMode]);
@@ -166,6 +169,7 @@ function render() {
   const ready = state.gear === controls.gear && checks.neutral && checks.clutch && checks.stoppedByBrake;
   starter.setAttribute("aria-disabled", String(!ready));
   get("start-checks").hidden = !starting;
+  get("guide-start").hidden = mode !== "guide" || !starting;
   text(get("start-gear"), checks.neutral ? "✓ N" : `ギア ${state.gear} → N`);
   const actual = Number(pedals.clutch.getAttribute("aria-valuenow"));
   const target = Math.round(startClutchMinimum * 100);
@@ -273,14 +277,18 @@ const pedalInput = bindPedals(pedals, () => controls, (update, deliberate = true
   const names = Object.keys(update) as Control[];
   if (deliberate) for (const id of names) coach()?.touch(id);
   updateControls(update);
-}, () => holdAssist && mode === "free", allowed);
+}, assistEnabled, allowed);
 function renderAssist() {
-  const enabled = holdAssist && mode === "free";
+  const enabled = assistEnabled();
   assist.setAttribute("aria-pressed", String(enabled));
   text(assist, enabled ? "保持 オン" : "保持 オフ");
   if (!enabled) pedalInput.releaseUnheld();
 }
-assist.addEventListener("click", () => { holdAssist = !holdAssist; renderAssist(); });
+assist.addEventListener("click", () => {
+  if (mode === "guide") guideAssist = !guideAssist;
+  if (mode === "free") holdAssist = !holdAssist;
+  renderAssist();
+});
 function bindConcurrentTap(button: HTMLElement, action: () => void, activateOnPress = false) {
   let touch: { id: number; x: number; y: number } | undefined;
   let lastTouch = -Infinity;
@@ -382,7 +390,7 @@ document.addEventListener("keydown", event => {
 function interruptInput() {
   const held = pedalInput.reset();
   shifter.cancel();
-  if (!holdAssist || mode !== "free") {
+  if (!assistEnabled()) {
     updateControls({ throttle: 0, brake: 0, clutch: 0 });
   } else {
     const update: Partial<Record<"throttle" | "brake" | "clutch", number>> = {};
@@ -399,12 +407,14 @@ document.addEventListener("visibilitychange", () => {
 function setMode(next: Mode) {
   const previousGrade = controls.grade;
   mode = next;
+  get(next === "guide" ? "guide-start" : "instrument-start").append(starter, get("start-checks"));
   guide.setActive(false);
   lesson.setActive(false);
   if (mode === "guide") guide.setActive(true);
   if (mode === "lesson") lesson.setActive(true);
   if (mode === "free") restore(scenario({ stopped: true, grade: previousGrade }));
-  for (const id of ["grade", "hold-assist"]) get(id).inert = mode !== "free";
+  get("grade").inert = mode !== "free";
+  get("hold-assist").inert = mode === "lesson";
   text(get("free-drive"), mode === "free" ? "チュートリアル" : "自由練習");
   renderAssist();
 }
