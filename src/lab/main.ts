@@ -14,6 +14,7 @@ import { diagnoseStall } from "../tutorial/steps";
 import { bands, hillSurplus, scenario } from "./lesson-data";
 import type { Band, Frame, Control } from "./lesson-data";
 import { setupFullscreen } from "./fullscreen";
+import { setupViewSettings } from "./view-settings";
 
 const get = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const cockpitRoot = get("cockpit");
@@ -46,10 +47,13 @@ let cockpit: ReturnType<typeof createCockpit> = null;
 const road3d = get<HTMLCanvasElement>("road-3d");
 const fallbackCanvas = get<HTMLCanvasElement>("road-fallback");
 const roadFallback = createRoadFallback(fallbackCanvas);
+const viewOptions = setupViewSettings();
+const modelProgress = get("model-progress");
 function setRoadAvailability(enabled: boolean) {
   road3d.hidden = !enabled;
   fallbackCanvas.hidden = enabled;
   cockpitRoot.querySelector<HTMLElement>(".cockpit-fallback")!.hidden = enabled;
+  get("view-settings").hidden = !enabled;
 }
 let distance = 0;
 let appliedGrade = 0;
@@ -208,7 +212,11 @@ function render() {
   inset.style.setProperty("--disc-color", `rgb(${color.join(", ")})`);
   shifter.render();
   const view = { distance, grade: appliedGrade, suspension: reducedMotion.matches ? 0 : suspension };
-  cockpit?.(view);
+  const now = performance.now();
+  cockpit?.({ ...view, rpm, speed: state.speed, time: now, gear: state.gear, pedals: controls,
+    running: !stopped, stalled: stopped, reducedMotion: reducedMotion.matches,
+    stallPulse: stopped && stallReason ? Math.max(0, (pulseUntil - now) / 300) : 0,
+  });
   if (!fallbackCanvas.hidden) roadFallback(view);
 
   if (audio) {
@@ -428,7 +436,13 @@ render();
 setupFullscreen(cockpitRoot, interruptInput);
 requestAnimationFrame(frame);
 void import("./cockpit").then(({ createCockpit }) => {
-  cockpit = createCockpit(road3d, setRoadAvailability);
+  cockpit = createCockpit(road3d, setRoadAvailability, (amount, failed) => {
+    modelProgress.hidden = Boolean(failed) || amount === 1;
+    if (!modelProgress.hidden) {
+      text(modelProgress, amount === null ? "3D車両を読み込み中" : `3D車両を読み込み中 ${Math.floor(amount * 100)}%`);
+    }
+  }, viewOptions);
 }).catch(() => {
+  modelProgress.hidden = true;
   setRoadAvailability(false);
 });

@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#241d2b" />
+  <link rel="icon" href="data:," />
   <meta name="description" content="クラッチとアクセルを自分で操作して、MT車の発進を自由に試すシミュレーター。" />
   <title>クラッチラボ | MT発進シミュレーター</title>
 </head>
@@ -12,9 +13,10 @@
     <span>クラッチラボ</span><strong>タップして開始</strong><small>スマートフォンは横向きでプレイ</small>
   </button>
   <main id="cockpit" class="cockpit">
-    <canvas id="road-3d" aria-label="夕暮れの道路を見渡す運転席視点" role="img"></canvas>
+    <canvas id="road-3d" tabindex="0" aria-label="3D車内。ドラッグまたは矢印キーで見回す。Homeで正面に戻す" hidden></canvas>
     <canvas id="road-fallback" aria-label="夕暮れの道路を見渡す運転席視点（軽量表示）" role="img" hidden></canvas>
     <p class="cockpit-fallback" hidden>軽量表示で走行しています</p>
+    <p id="model-progress" class="model-progress" role="status">3D車両を読み込み中</p>
     <header class="toolbar">
       <h1>クラッチラボ</h1>
       <div class="tools">
@@ -24,6 +26,31 @@
         <button type="button" id="free-drive">自由練習</button>
         <button type="button" id="fullscreen" hidden>全画面</button>
         <button type="button" id="reset">リセット</button>
+        <details class="view-settings" id="view-settings" hidden>
+          <summary>3D視点</summary>
+          <div class="view-options">
+            <label>カメラ
+              <select id="vehicle-camera">
+                <option value="driver">運転席</option><option value="pedals">足元</option>
+                <option value="shifter">シフトレバー</option><option value="gauges">メーター</option>
+                <option value="rear">後方確認</option><option value="exterior">車外</option>
+                <option value="engine">エンジン室</option>
+              </select>
+            </label>
+            <label>描画品質
+              <select id="vehicle-quality"><option value="low">軽量</option><option value="standard">標準</option><option value="high">高</option></select>
+            </label>
+            <label>時間帯
+              <select id="vehicle-light"><option value="day">昼</option><option value="sunset" selected>夕暮れ</option><option value="night">夜</option></select>
+            </label>
+            <label>座席の高さ<input id="seat-height" type="range" min="-7" max="5" value="0" /></label>
+            <label>座席の前後<input id="seat-reach" type="range" min="-12" max="10" value="0" /></label>
+            <label>視野角<input id="view-fov" type="range" min="38" max="58" value="49" /></label>
+            <label>ステアリング確認<input id="view-steering" type="range" min="-100" max="100" value="0" /></label>
+            <small>車内をドラッグして見回せます。走行は直進です。</small>
+            <a href="./murasama-nsx-license.txt" target="_blank" rel="noopener">車両モデルの出典とライセンス</a>
+          </div>
+        </details>
       </div>
     </header>
     <p class="rotate-hint">スマートフォンを横向きにすると操作しやすくなります</p>

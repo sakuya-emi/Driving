@@ -101,7 +101,7 @@ button[aria-pressed=true] { color: #ffe1a4; background: #3d2935; border-color: #
 .bite-band { bottom: 30%; height: 20%; border: 1px solid #ffcf7c; background: #ffb85770; }
 .pedal.in-band { border-color: #f1af55; background: #453125f4; }
 .instruments {
-  position: absolute; left: 50%; bottom: var(--bottom); transform: translateX(-50%);
+  position: absolute; left: 39%; bottom: var(--bottom); transform: translateX(-50%);
   display: flex; flex-direction: column; align-items: center; gap: 5px; pointer-events: none;
 }
 .instruments button { pointer-events: auto; }
@@ -318,3 +318,37 @@ footer a { color: inherit; margin-left: 5px; }
 #guide { pointer-events: none; }
 #guide button { pointer-events: auto; }
 #guide-start #start-checks { display: flex; flex-wrap: wrap; gap: 2px 7px; }
+
+#road-3d { cursor: grab; touch-action: none; }
+#road-3d:active { cursor: grabbing; }
+#road-3d:focus-visible { outline: 2px solid var(--accent); outline-offset: -4px; }
+.model-progress {
+  position: absolute; top: 30%; left: 50%; transform: translateX(-50%); margin: 0;
+  padding: 7px 10px; border: 1px solid var(--line); border-radius: 6px;
+  background: var(--glass); font-size: 12px; pointer-events: none; white-space: nowrap;
+}
+.view-settings { align-self: center; }
+.view-settings[open] { z-index: 8; }
+.toolbar:has(.view-settings[open]) { z-index: 8; }
+.view-settings summary {
+  display: grid; place-items: center; min-height: 36px; padding: 5px 9px; border: 1px solid var(--line);
+  border-radius: 8px; background: var(--glass); font-size: 12px; font-weight: 700; cursor: pointer;
+  white-space: nowrap; list-style: none;
+}
+.view-settings summary::-webkit-details-marker { display: none; }
+.view-settings summary:focus-visible { outline: 2px solid var(--accent); }
+.view-options {
+  position: absolute; right: 0; top: calc(100% + 5px); display: grid; gap: 6px;
+  width: min(260px, 100%); max-height: calc(100dvh - 104px); overflow: auto; overscroll-behavior: contain;
+  padding: 10px; border: 1px solid var(--line); border-radius: 9px; background: var(--glass);
+  font-size: 12px;
+}
+.view-options label { display: grid; grid-template-columns: 1fr 105px; align-items: center; gap: 4px; }
+.view-options label > * { width: 100%; accent-color: var(--accent); }
+.view-options select { font: inherit; min-height: 23px; color: inherit; background: #372b39; border-radius: 4px; }
+.view-options small { color: var(--muted); line-height: 1.4; }
+@media (orientation: portrait) and (max-width: 600px) {
+  .tools { max-width: 100%; flex-wrap: wrap; }
+  .view-settings summary { padding-inline: 6px; }
+}
+.view-options a { color: var(--accent); }
