@@ -27,6 +27,7 @@ export interface Lesson {
 }
 
 export const rpm = (frame: Frame) => frame.state.engineSpeed / RPM_TO_RAD_PER_SECOND;
+export const hillReadySurplus = 220;
 export function hillForce(frame: Frame) {
   return p.vehicle.mass * p.vehicle.gravity * Math.sin(Math.atan(frame.input.grade));
 }
@@ -106,6 +107,13 @@ const creep: Checkpoint = {
   done: f => f.input.handbrake === 0 && f.state.clutchMode === "slipping" && f.state.speed >= 1 / 3.6,
   demo: () => ({ handbrake: 0, clutch: .57, throttle: .39 }),
 };
+const observeSlip: Checkpoint = {
+  title: "半クラッチのまま数メートル進む",
+  explain: "滑りながら力を渡す間も車は進みます。回転差と蓄熱を見比べましょう。",
+  controls: ["clutch", "throttle"], band: "launch",
+  done: f => f.state.clutchMode === "slipping" && f.state.speed * 3.6 >= 5 && f.distance >= 4,
+  demo: () => ({ throttle: .44, clutch: .55 }),
+};
 const launch: Checkpoint = {
   title: "半クラッチからゆっくりつなぐ", explain: "車輪が回り始めると両軸の回転差が縮みます。同期したらクラッチから指を離します。",
   controls: ["clutch", "throttle"], band: "launch",
@@ -150,7 +158,7 @@ const hillSeed = () => scenario({ grade: .10 });
 const hillBite: Checkpoint = {
   title: "保持したまま、車体が沈むところまで戻す", explain: "駆動力が坂の重力に勝ち始めると後ろが少し沈みます。これがハンドブレーキを解除する合図です。",
   controls: ["clutch", "throttle"], band: "hill",
-  done: f => f.input.handbrake > 0 && f.state.speed === 0 && hillSurplus(f) > 220,
+  done: f => f.input.handbrake > 0 && f.state.speed === 0 && hillSurplus(f) > hillReadySurplus,
   demo: (f, t) => ({ throttle: .62, clutch: Math.max(.49, f.input.clutch - .37 * t) }),
 };
 const releaseOnHill: Checkpoint = {
@@ -165,7 +173,7 @@ export const lessons: Lesson[] = [
   { title: "エンジン始動", seed: () => scenario({ gear: 1, stopped: true }), checks: [neutral, pressClutch, start] },
   { title: "アクセル", seed: () => scenario(), sequence: off, prefix: [pressClutch, start], checks: [rev(), returnIdle] },
   { title: "クラッチ", seed: () => scenario(), sequence: off, prefix: [pressClutch, start], checks: [pressClutch, releaseClutch] },
-  { title: "半クラッチ", seed: () => scenario(), sequence: off, prefix: [pressClutch, start], checks: [selectGear(1), rev("launch", ["throttle", "clutch"]), bite, creep] },
+  { title: "半クラッチ", seed: () => scenario(), sequence: off, prefix: [pressClutch, start], checks: [selectGear(1), rev("launch", ["throttle", "clutch"]), bite, creep, observeSlip] },
   { title: "平地発進", seed: () => scenario(), sequence: off, prefix: [pressClutch, start], checks: [selectGear(1), rev("launch", ["throttle", "clutch"]), releaseParking, launch] },
   { title: "停止", seed: rolling, sequence: () => scenario(), prefix: [selectGear(1), rev("launch", ["throttle", "clutch"]), releaseParking, launch], checks: [stallStop, safeStop] },
   { title: "変速", seed: shiftSeed, checks: [selectGear(2), reengage, speedUpInSecond, selectGear(3), reengage, cruiseInThird] },

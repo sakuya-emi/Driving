@@ -1,5 +1,6 @@
 import { FIXED_DT } from "../physics";
 import type { DriverInput } from "../physics";
+import { bindTap } from "./tap";
 import { lessons } from "./lesson-data";
 import type { Band, Checkpoint, Control, Frame } from "./lesson-data";
 
@@ -17,7 +18,7 @@ const stages = ["見る", "一緒にやる", "一人でやる", "つなげる"];
 const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T;
 const targets: Control[] = ["shifter", "clutch", "throttle", "brake", "starter", "handbrake"];
 
-export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => void, onMode: () => void) {
+export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => void, onMode: () => void, holdsPedals: () => boolean) {
   const panel = $("lesson");
   const select = $<HTMLSelectElement>("lesson-select");
   const action = $<HTMLButtonElement>("lesson-action");
@@ -54,7 +55,7 @@ export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => v
       node.classList.toggle("lesson-locked", node.inert);
       node.classList.toggle("lesson-target", active && stage === 1 && allowed(id));
     }
-    for (const id of ["grade", "hold-assist"]) $(id).inert = active;
+    $("grade").inert = active;
     if (!active) return;
     const item = current();
     $("lesson-restart").hidden = waiting !== "stall" && waiting !== "retry";
@@ -66,7 +67,7 @@ export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => v
       "このレッスンはエンジン始動済みから始まります。" : "";
     explain.textContent = handoff() ? "お手本はここまで。今の車の状態から、自分で続きを操作できます。" : waiting === "timeout" ? "目標に届かなかったため、この操作を再生し直します。" : finished ? "操作と車の反応を確認できました。" : waiting === "stall" || waiting === "retry" ?
       "つながったクラッチ越しに車輪がエンジンを引き下ろし、燃焼を続けられる回転を下回りました。" : item.explain;
-    action.disabled = !waiting && !finished;
+    action.hidden = !waiting && !finished;
     action.textContent = finished ? (Number(select.value) + 1 < lessons.length ? "次のレッスン" : "自由練習へ") :
       waiting === "ready" ? "お手本を再生" : waiting === "done" ? (stage === 2 ? "つなげる" : stages[stage + 1]) :
         (waiting === "retry" || waiting === "timeout") ? "この操作をやり直す" : waiting === "stall" ? "次へ" :
@@ -74,11 +75,11 @@ export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => v
   }
   function prepare(frame: Frame, replace: boolean) {
     checkpoint = current().prepare?.() ?? frame;
-    if (replace || current().prepare) restore(checkpoint, stage === 0);
+    if (replace || current().prepare) restore(checkpoint, stage === 0 || holdsPedals());
     elapsed = 0;
     accumulated = 0;
     lastClutch = undefined;
-    armed = stage === 0;
+    armed = stage === 0 || replace || Boolean(current().prepare);
     hintUntil = 0;
     $("lesson-hint").textContent = "";
     paint();
@@ -108,7 +109,7 @@ export function setupLessons(restore: (frame: Frame, retainPedals: boolean) => v
 
   select.replaceChildren(...lessons.map((item, i) => new Option(`${i + 1}. ${item.title}`, String(i))));
   select.addEventListener("change", () => startStage(0));
-  action.addEventListener("click", () => {
+  bindTap(action, () => {
     if (finished) {
       const next = Number(select.value) + 1;
       if (next < lessons.length) { select.value = String(next); startStage(0); }

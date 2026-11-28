@@ -1,32 +1,39 @@
 import { FIXED_DT } from "../physics";
+import { bindTap } from "../lab/tap";
 import type { Band, Control, Frame } from "../lab/lesson-data";
 import { diagnoseStall, tutorialSteps } from "./steps";
 import type { TutorialFrame } from "./steps";
 
-export function setupGuide(restore: (frame: Frame) => void, leave: () => void) {
+export function setupGuide(restore: (frame: Frame, retainPedals: boolean) => void, leave: () => void) {
   const panel = document.getElementById("guide")!;
   const title = document.getElementById("guide-title")!;
   const detail = document.getElementById("guide-text")!;
   const mechanics = document.getElementById("guide-mechanics")!;
   const progress = document.getElementById("guide-progress")!;
+  const goal = document.getElementById("guide-goal")!;
   const list = document.getElementById("guide-list")!;
   const hint = document.getElementById("guide-hint")!;
   const retry = document.getElementById("guide-retry")!;
   const finish = document.getElementById("guide-finish")!;
+  const action = document.getElementById("guide-action")!;
   let active = false;
   let stepIndex = 0;
   let checkIndex = 0;
   let held = 0;
-  let armed = false;
-  let resumeControl: Control | undefined;
+  let touched = false;
+  let confirmed = false;
+  let awaitingNext = false;
   let failure = false;
   let stalled = false;
   let completed = false;
   let caution = "";
-  let previous: Frame | undefined;
+  let checkpoint: Frame;
+  let lastCheck: TutorialFrame | undefined;
   let latest: TutorialFrame | undefined;
   const step = () => tutorialSteps[stepIndex];
-  const allow = (control: Control) => !active || (!completed && !failure && step().controls.includes(control));
+  const check = () => step().checks[checkIndex];
+  const allow = (control: Control) => !active || completed ||
+    (!failure && !awaitingNext && (check()?.controls ?? step().controls).includes(control));
 
   function paint() {
     panel.hidden = !active;
@@ -38,50 +45,58 @@ export function setupGuide(restore: (frame: Frame) => void, leave: () => void) {
       const node = document.getElementById(id)!;
       node.inert = !allow(id);
       node.classList.toggle("lesson-locked", node.inert);
-      node.classList.toggle("pedal-practice", !completed && step().practice === id);
+      node.classList.toggle("lesson-target", !completed && (check()?.controls?.includes(id) ?? false));
+      node.classList.toggle("pedal-practice", step().practice === id);
       if (step().practice === id) node.dataset.slide = checkIndex === 0 ? "down" : "up";
     }
-    const inside = latest ?? { ...(previous ?? step().initial()), rollback: 0, suspension: 0 };
+    const inside = latest ?? { ...checkpoint, rollback: 0, suspension: 0 };
     mechanics.textContent = step().behind(inside);
-    progress.textContent = `${stepIndex + 1} / ${tutorialSteps.length}`;
+    progress.textContent = step().number === 0 ? "導入" : `ステップ ${step().number} / 6`;
     title.textContent = completed ? "チュートリアル完了" : step().title;
+    goal.textContent = completed ? "そのまま運転できます" : failure ? caution :
+      awaitingNext ? step().next!.result : check().label;
     detail.textContent = completed ? "発進、停止、変速、坂道発進を一通り体験しました。" : step().guide;
-    list.replaceChildren(...step().checks.map((check, index) => {
+    list.replaceChildren(...step().checks.map((item, index) => {
       const li = document.createElement("li");
-      li.textContent = check.label;
+      li.textContent = item.label;
       li.dataset.done = String(index < checkIndex);
       if (index === checkIndex) li.setAttribute("aria-current", "step");
       return li;
     }));
-    retry.hidden = completed;
+    retry.hidden = completed || stepIndex === 0;
     finish.hidden = !completed;
-    hint.textContent = caution || (resumeControl ? "次の操作を待っています。" : "");
+    action.textContent = awaitingNext ? step().next!.button : check()?.confirm ?? "";
+    action.hidden = !action.textContent || failure || completed;
+    hint.textContent = caution;
     document.getElementById("guide-restart")!.hidden = !stalled;
   }
 
-  function begin(index: number, frame?: Frame) {
+  function begin(index: number, carried?: Frame) {
     stepIndex = index;
     checkIndex = 0;
     held = 0;
-    armed = false;
-    resumeControl = undefined;
+    confirmed = touched = awaitingNext = false;
     failure = completed = stalled = false;
-    previous = frame;
-    latest = undefined;
+    lastCheck = latest = undefined;
+    checkpoint = carried ?? step().initial();
     caution = "";
-    if (!frame) restore(step().initial());
+    if (!carried) restore(checkpoint, true);
     paint();
   }
-  retry.addEventListener("click", () => {
-    const frame = previous;
-    begin(stepIndex, frame);
-    if (frame) restore(frame);
-    else if (!step().keepPrevious && step().initial().state.engineMode === "running") {
-      caution = "このステップはエンジン始動済みの状態から再開します。";
-      paint();
-    }
+  function next(frame: TutorialFrame) {
+    const index = stepIndex + 1;
+    if (index === tutorialSteps.length) { completed = true; caution = ""; paint(); return; }
+    begin(index, tutorialSteps[index].keepPrevious ? frame : undefined);
+  }
+  bindTap(retry, () => {
+    begin(stepIndex, checkpoint);
+    restore(checkpoint, true);
   });
-  finish.addEventListener("click", leave);
+  bindTap(action, () => {
+    if (awaitingNext && latest) next(latest);
+    else confirmed = true;
+  });
+  bindTap(finish, leave);
 
   return {
     reset: () => begin(0),
@@ -91,45 +106,31 @@ export function setupGuide(restore: (frame: Frame) => void, leave: () => void) {
       else paint();
     },
     allow,
-    armed: () => !active || (armed && !failure && !completed),
     touch(control: Control) {
-      if (active && allow(control) && (!resumeControl || resumeControl === control)) {
-        armed = true;
-        resumeControl = undefined;
-        hint.textContent = caution;
-      }
+      if (active && allow(control) && check()?.input === control) touched = true;
     },
-    band: (): Band | undefined => active ? step().band : undefined,
+    band: (): Band | undefined => active && !completed && !failure ? check()?.band ?? step().band : undefined,
     hint(text: string) { if (active) { caution = text; hint.textContent = text; } },
     afterTick(frame: TutorialFrame, justStalled: boolean) {
-      if (!active || failure || completed) return;
+      if (!active || failure || completed || awaitingNext) return;
       latest = frame;
       const explanation = step().behind(frame);
       if (mechanics.textContent !== explanation) mechanics.textContent = explanation;
-      const issue = justStalled ? (step().stall ?? diagnoseStall(frame)) : step().failure?.(frame);
+      const item = check();
+      const issue = justStalled && !item.expectsStall ?
+        (step().stall ?? diagnoseStall(frame)) : step().failure?.(frame);
       if (issue) { failure = true; stalled = justStalled; caution = issue; paint(); return; }
-      const help = step().hint?.(frame, checkIndex);
-      if (help) { caution = help; hint.textContent = help; }
-      const check = step().checks[checkIndex];
-      held = check.met(frame) ? held + FIXED_DT : 0;
-      if (held + 1e-10 < (check.duration ?? FIXED_DT)) return;
+      const ready = (!item.confirm || confirmed) && (!item.input || touched);
+      held = ready && item.met(frame, lastCheck) ? held + FIXED_DT : 0;
+      if (held + 1e-10 < (item.duration ?? FIXED_DT)) return;
+      lastCheck = frame;
       checkIndex++;
       held = 0;
-      if (checkIndex < step().checks.length) {
-        if (check.pauseAfter) {
-          armed = false;
-          resumeControl = check.pauseAfter;
-        }
-        paint();
-        return;
-      }
-      const next = stepIndex + 1;
-      if (next === tutorialSteps.length) { completed = true; caution = ""; paint(); return; }
-      begin(next, tutorialSteps[next].keepPrevious ? frame : undefined);
-      if (!tutorialSteps[next].keepPrevious && tutorialSteps[next].initial().state.engineMode === "running") {
-        caution = "エンジン始動済みの状態から、この操作を練習します。";
-        paint();
-      }
+      confirmed = touched = false;
+      caution = "";
+      if (checkIndex < step().checks.length) paint();
+      else if (step().next) { awaitingNext = true; paint(); }
+      else next(frame);
     },
   };
 }

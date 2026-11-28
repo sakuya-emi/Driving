@@ -19,10 +19,14 @@ export function engineTorque(speed: number, throttle: number, idleAssist = true)
       break;
     }
   }
-  const loss = p.engine.lossConstant + p.engine.lossSlope * speed;
+  const rawLoss = p.engine.lossConstant + p.engine.lossSlope * speed;
+  const lowSpeedWeight = 1 - unit((rpm - p.engine.idleRpm) / (p.engine.overrunFullLossRpm - p.engine.idleRpm));
+  const liftOffWeight = 1 - unit(throttle / p.engine.idleThrottleFade);
+  const loss = idleAssist ? rawLoss : rawLoss *
+    (1 - (1 - p.engine.overrunLossAtIdle) * lowSpeedWeight * liftOffWeight);
   const idleSpeed = p.engine.idleRpm * RPM_TO_RAD_PER_SECOND;
   const idleCorrection = (loss + p.engine.idleGain * (idleSpeed - speed)) *
-    (1 - unit(throttle / p.engine.idleThrottleFade));
+    liftOffWeight;
   const idle = idleAssist ? Math.min(p.engine.idleTorqueLimit, Math.max(0, idleCorrection)) : 0;
   // At partial throttle the available air charge tapers sooner with rpm.
   // The curve still limits output at low rpm and at full load.

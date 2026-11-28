@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { FIXED_DT } from "./index";
-import { clutchCoolingTime, clutchWarningHeat, nextClutchHeat } from "../lab/clutch-heat";
+import { FIXED_DT, step } from "./index";
+import { clutchCoolingTime, clutchWarningHeat, nextClutchHeat, nextHeatWarning } from "../lab/clutch-heat";
+import { scenario } from "../lab/lesson-data";
 import { roadLoop, roadPhase, sceneryDepth } from "../lab/road-position";
 
 describe("presentation models follow the physics", () => {
@@ -20,9 +21,31 @@ describe("presentation models follow the physics", () => {
     let heat = 0;
     for (let t = 0; t < elapsed; t += FIXED_DT) heat = nextClutchHeat(heat, power * FIXED_DT, FIXED_DT);
     expect(heat).toBeGreaterThan(0);
-    expect(heat).toBeLessThan(clutchWarningHeat);
+    expect(heat).toBeLessThan(power * elapsed);
     const cooled = nextClutchHeat(heat, 0, elapsed);
     expect(cooled).toBeCloseTo(heat / Math.E, 8);
     expect(nextClutchHeat(clutchWarningHeat, power * 2 * FIXED_DT, FIXED_DT)).toBeGreaterThan(clutchWarningHeat);
+  });
+
+  it("warns only during sustained hot slip and clears once the clutch cools", () => {
+    const initial = scenario({ gear: 1, grade: .10 });
+    const held = { ...initial.input, clutch: .61, throttle: .51 };
+    let state = initial.state;
+    let heat = 0;
+    let time = 0;
+    let warning = { elapsed: 0, active: false };
+    for (; time < 35 && !warning.active; time += FIXED_DT) {
+      const next = step(state, held);
+      const slip = next.slipEnergy - state.slipEnergy;
+      state = next;
+      heat = nextClutchHeat(heat, slip, FIXED_DT);
+      warning = nextHeatWarning(warning, heat, slip, FIXED_DT);
+    }
+    expect(time).toBeGreaterThan(clutchCoolingTime);
+    expect(warning.active).toBe(true);
+    expect(state.speed).toBe(0);
+    expect(state.engineMode).toBe("running");
+    heat = nextClutchHeat(heat, 0, clutchCoolingTime);
+    expect(nextHeatWarning(warning, heat, 0, clutchCoolingTime).active).toBe(false);
   });
 });

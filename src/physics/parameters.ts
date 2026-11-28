@@ -21,6 +21,8 @@ export const parameters = {
     fullLoadAirflowGain: 0.09, // Keeps rated torque available at full throttle.
     airflowSlope: 0.018, // Educational torque taper, Nm/rpm.
     lossSlope: 0.055, // Educational assumption, Nm per rad/s.
+    overrunLossAtIdle: 0.35, // Educational assumption, fraction with clutch locked and accelerator released.
+    overrunFullLossRpm: 3000, // Educational assumption, restores unscaled engine braking by the top of the shift band.
   },
   clutch: {
     staticFriction: 0.34, // Educational assumption, dry clutch.

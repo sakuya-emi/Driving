@@ -17,6 +17,8 @@
 | 教育用の仮定 | `engine.fullThrottle` | 下表 | 1.5 L 自然吸気相当で最大150 Nmという依頼値に合わせた合成曲線 |
 | 教育用の仮定 | `engine.lossConstant` | 9 Nm | 閉スロットル損失の定数項 |
 | 教育用の仮定 | `engine.lossSlope` | 0.055 Nm/(rad/s) | 閉スロットル損失の回転依存 |
+| 教育用の仮定 | `engine.overrunLossAtIdle` | 0.35 | 同期・アクセル全戻しのとき、800 rpm以下で従来のエンジン損失の35%。低速で変速を始める余裕を作る |
+| 教育用の仮定 | `engine.overrunFullLossRpm` | 3,000 rpm | 800〜3,000 rpmの間で従来の損失に線形復帰。アクセル0〜20%でも補正を線形で解除 |
 | 教育用の仮定 | `clutch.staticFriction` | 0.34 | 乾式クラッチの静止摩擦として仮置き |
 | 教育用の仮定 | `clutch.dynamicFriction` | 0.28 | 静止容量を下回る条件を満たす |
 | 実車の代表値 | `clutch.effectiveRadius` | 0.09 m | 乗用車用摩擦面の代表的な有効半径 |

@@ -1,15 +1,20 @@
-import { hillSurplus, rpm, scenario } from "../lab/lesson-data";
+import { hillReadySurplus, hillSurplus, rpm, scenario } from "../lab/lesson-data";
 import type { Band, Control, Frame } from "../lab/lesson-data";
 import { startClutchMinimum } from "../physics/model";
 
 export type TutorialFrame = Frame & { rollback: number; suspension: number };
 interface Check {
   label: string;
-  met: (f: TutorialFrame) => boolean;
+  met: (frame: TutorialFrame, previous?: TutorialFrame) => boolean;
   duration?: number;
-  pauseAfter?: Control;
+  controls?: Control[];
+  band?: Band;
+  input?: Control;
+  confirm?: string;
+  expectsStall?: boolean;
 }
 export interface TutorialStep {
+  number: number;
   title: string;
   guide: string;
   initial: () => Frame;
@@ -19,131 +24,183 @@ export interface TutorialStep {
   behind: (frame: TutorialFrame) => string;
   band?: Band;
   checks: Check[];
-  failure?: (f: TutorialFrame) => string | undefined;
-  hint?: (f: TutorialFrame, check: number) => string | undefined;
+  failure?: (frame: TutorialFrame) => string | undefined;
   stall?: string;
+  next?: { button: string; result: string };
 }
 
 export const hillDistance = 8;
 export const rollbackTolerance = .20;
+export const shiftStartSpeed = 22;
+export const shiftGoalSpeed = 25;
 const kmh = (f: TutorialFrame) => f.state.speed * 3.6;
 const full = (f: TutorialFrame) => f.input.clutch >= startClutchMinimum;
 const connected = (f: TutorialFrame, speed: number, gear: number) =>
   f.state.engineMode === "running" && f.state.clutchMode === "locked" && f.input.clutch === 0 &&
   f.state.gear === gear && kmh(f) >= speed;
-const first: Check = { label: "1速に入れる", met: f => f.state.gear === 1 };
+const parked = () => scenario({ stopped: true });
+const cut = () => {
+  const frame = scenario();
+  return { ...frame, input: { ...frame.input, clutch: 1 } };
+};
+const first: Check = { label: "クラッチを切ったまま1速へ", met: f => f.state.gear === 1, controls: ["clutch", "shifter"] };
 const parking: Check = { label: "ハンドブレーキを解除", met: f => f.input.handbrake === 0 };
-const clutch: Check = { label: "クラッチを奥まで踏む", met: full };
+const clutch: Check = { label: "クラッチを奥まで踏む", met: full, controls: ["clutch"] };
+const parkingOn: Check = {
+  label: "ハンドブレーキがONか確認", confirm: "ハンドブレーキONを確認",
+  met: f => f.input.handbrake > 0, controls: [],
+};
 
 const pedalPractice: TutorialStep[] = ([
   ["clutch", "クラッチ", "ペダルを踏むと押圧板が離れ、エンジンと車輪のつながりが切れます。"],
-  ["brake", "ブレーキ", "ペダルの踏み量で、車輪を押さえる力を調整します。"],
-  ["throttle", "アクセル", "走行中は踏み量に応じてエンジンに入る空気が増えます。今は停止中なので回転は上がりません。"],
+  ["brake", "ブレーキ", "踏み量に応じて車輪を押さえる力が変わります。"],
+  ["throttle", "アクセル", "エンジンがかかっていると回転が上がります。いまは停止中です。"],
 ] as const).map(([pedal, name, explanation]) => ({
-  title: `${name}のスライドを試す`,
-  guide: "ペダルの上で指を下へ滑らせて踏み、上へ滑らせて戻します。",
-  initial: () => scenario({ stopped: true }),
+  number: 0,
+  title: `${name}のスライド練習`,
+  guide: "下へスライドして踏み、上へスライドして戻します。",
+  initial: parked,
   controls: [pedal],
   practice: pedal,
-  behind: f => f.input[pedal] > 0 ? explanation : `${name}は戻っています。矢印に沿って下へスライドしてみましょう。`,
+  behind: f => f.input[pedal] > 0 ? explanation : `${name}が戻っています。`,
   checks: [
-    { label: `下へスライドして${name}を65〜90%`, met: f => f.input[pedal] >= .65 && f.input[pedal] <= .90, duration: .16 },
-    { label: "上へスライドして0%に戻す", met: f => f.input[pedal] === 0 },
+    { label: "下へスライドして65〜90%", met: f => f.input[pedal] >= .65 && f.input[pedal] <= .90, duration: .16, input: pedal },
+    { label: "上へスライドして0%に戻す", met: f => f.input[pedal] === 0, input: pedal },
   ],
 }));
 
 export const tutorialSteps: TutorialStep[] = [
+  {
+    number: 0,
+    title: "MT車の仕組みを体験しよう",
+    guide: "ペダルを練習してから、始動・発進・変速・坂道発進に進みます。",
+    initial: parked, controls: [],
+    behind: () => "クラッチはエンジンと車輪のつながりを調整します。操作と断面図を見比べましょう。",
+    checks: [{ label: "ペダルの操作を練習する", confirm: "練習を始める", met: () => true }],
+  },
   ...pedalPractice,
   {
-    title: "エンジンをかけてみよう",
-    guide: "クラッチを奥まで踏み、Nを確認します。「保持 オン」なら指を離し、その指で「始動」を押せます。",
-    initial: () => scenario({ stopped: true }),
-    controls: ["clutch", "shifter", "starter", "brake", "handbrake"],
-    band: "idle",
+    number: 1,
+    title: "エンジンをかけよう",
+    guide: "ブレーキから順に安全を確認して始動します。",
+    initial: parked, controls: ["clutch", "starter", "brake"], band: "idle",
     behind: f => f.state.engineMode === "running" ?
-      "スターターがエンジンを回し、燃焼が始まりました。アイドル制御が回転を保ちます。" :
-      "クラッチを切るとエンジンは車輪の負荷から離れます。Nではエンジンの力は車輪に伝わりません。",
-    checks: [clutch, { label: "Nを確認", met: f => f.state.gear === 0 },
-      { label: "始動して約800 rpmで1秒", met: f => f.state.engineMode === "running" && Math.abs(rpm(f) - 800) <= 80, duration: 1 }],
+      "燃焼が始まり、アイドル制御が約800 rpmを保ちます。" :
+      "Nと切断したクラッチで、始動時の力が車輪に伝わりません。",
+    checks: [
+      { label: "フットブレーキを踏む", met: f => f.input.brake > 0, controls: ["brake"], input: "brake" },
+      parkingOn,
+      { label: "ギアがNか確認", confirm: "Nを確認", met: f => f.state.gear === 0, controls: [] },
+      { ...clutch, controls: ["clutch", "starter", "brake"] },
+      { label: "始動して約800 rpmで1秒", met: f => f.state.engineMode === "running" && Math.abs(rpm(f) - 800) <= 80, duration: 1 },
+    ],
   },
   {
-    title: "クラッチだけで進んでみよう",
-    guide: "アクセルを使わずに半クラッチで待ち、5 km/hに近づいたらゆっくりつなぎ切ります。保持中は指を離しても踏み量が残ります。",
-    initial: () => scenario(),
-    keepPrevious: true,
-    controls: ["clutch", "shifter", "handbrake", "brake"],
-    behind: f => f.state.clutchMode === "locked" ?
-      "両軸の回転がそろい、クラッチが同期しました。" : f.state.clutchMode === "slipping" ?
-      "円盤は滑りながら力を伝えます。車輪の負荷で回転が落ち、摩擦で蓄熱します。" :
-      "クラッチを切ると、フライホイールとディスクの間に隙間ができ、車輪への力が抜けます。",
+    number: 2,
+    title: "クラッチを切って変速を試そう",
+    guide: "クラッチを踏んだまま、好きな2つのギアを選びます。",
+    initial: scenario, controls: ["clutch", "shifter"],
+    behind: f => f.input.clutch >= startClutchMinimum ?
+      "押圧板が離れ、ディスクに力が伝わりません。停車したままギアを変えられます。" :
+      "クラッチを踏むと、断面図のプレートが離れます。",
+    checks: [
+      clutch,
+      { label: "クラッチを切ったまま好きなギアへ", met: f => full(f) && f.state.gear !== 0 },
+      { label: "クラッチを切ったまま別のギアへ", met: (f, last) => full(f) && f.state.gear !== 0 && f.state.gear !== last?.state.gear },
+      { label: "Nに戻す", met: f => f.state.gear === 0 },
+    ],
+  },
+  {
+    number: 3,
+    title: "あえてエンストさせよう",
+    guide: "ハンドブレーキで停車したまま、1速でクラッチを素早く戻します。",
+    initial: cut, controls: ["clutch", "shifter"],
+    behind: f => f.state.engineMode === "stalled" ?
+      "車輪は停止中。円盤を急につなぐと、その負荷でフライホイールの回転も落ち、燃焼が止まります。" :
+      "ハンドブレーキで車輪は止まっています。回っているフライホイールに車輪をつなぐとどうなるでしょう。",
+    checks: [first, { label: "クラッチを素早く戻し、回転が止まるのを観察", met: f => f.state.engineMode === "stalled", expectsStall: true, controls: ["clutch"] }],
+    next: { button: "理由を確認して次へ", result: "車輪の負荷でエンジンが止まりました" },
+  },
+  {
+    number: 4,
+    title: "ゆっくり離して進もう",
+    guide: "半クラッチで進み、5 km/h付近でゆっくりつなぎます。",
+    initial: scenario, controls: ["clutch", "shifter", "handbrake"],
+    behind: f => f.state.clutchMode === "locked" ? "両軸の回転がそろい、同期しました。" :
+      f.state.clutchMode === "slipping" ? "ディスクが滑りながら車輪に力を渡し、回転差が縮まります。" :
+      "クラッチを切ると、フライホイールとディスクの間に隙間ができます。",
     checks: [clutch, first, parking,
-      { label: "滑りながら車を動かす", met: f => f.input.throttle <= .1 && f.state.clutchMode === "slipping" && f.state.speed > .035 },
-      { label: "半クラッチで5 km/hに達する", met: f => kmh(f) >= 5, pauseAfter: "clutch" },
-      { label: "アクセル10%以下・同期して5 km/h", met: f => f.input.throttle <= .1 && connected(f, 5, 1) }],
-    stall: "クラッチを戻すのが速すぎて、タイヤの負荷に負けました。半クラッチで2秒ほど待ってみましょう。",
+      { label: "半クラッチで動き出す", met: f => f.state.clutchMode === "slipping" && f.state.speed > .035 },
+      { label: "半クラッチで5 km/h付近まで待つ", met: f => kmh(f) >= 5 },
+      { label: "ゆっくり戻し、同期して5 km/h", met: f => connected(f, 5, 1) }],
+    stall: "クラッチを戻すのが速すぎました。半クラッチで回転差が縮むまで待ちましょう。",
   },
   {
-    title: "エンストさせずに止まってみよう",
-    guide: "ブレーキで減速し、止まる直前にクラッチを奥まで踏んで、エンジンと車輪を切り離します。",
+    number: 4,
+    title: "エンストさせずに止まろう",
+    guide: "実車ではブレーキで減速し、徐行になったらクラッチ。ここでは徐行から練習します。",
     initial: () => scenario({ gear: 1, speed: 1.55, parking: 0 }),
     keepPrevious: true,
     controls: ["brake", "clutch"],
     behind: f => f.state.clutchMode === "disconnected" ?
-      "クラッチで駆動を切ったので、車輪だけを止めてもエンジンはアイドルを保てます。" :
-      "ブレーキは車輪を減速させます。つながったままだとエンジンまで引っ張られます。",
-    checks: [{ label: "ブレーキで減速", met: f => f.input.brake > 0, pauseAfter: "clutch" },
-      { label: "10 km/h以下でクラッチを切る", met: f => kmh(f) <= 10 && full(f) },
-      { label: "エンジンをかけたまま停車", met: f => f.state.speed === 0 && f.state.engineMode === "running" }],
-    hint: (f, check) => check === 0 && full(f) ?
-      "クラッチを先に切るとエンジンブレーキが効きません。次はブレーキを先に踏みましょう。" : undefined,
-    stall: "車輪が止まると、つながったままのエンジンも止まります。停止する前にクラッチを切りましょう。",
+      "駆動を切ると車輪だけを止められ、エンジンは回り続けます。" :
+      "つながったまま車輪を止めると、エンジンの回転も落ちます。",
+    checks: [{ ...clutch, label: "徐行中なので先にクラッチを切る" },
+      { label: "クラッチを切ったままブレーキで停車", met: f => full(f) && f.input.brake > 0 && f.state.speed === 0 }],
+    stall: "車輪と一緒にエンジンも止まりました。徐行になったらクラッチを切ってください。",
+    next: { button: "停止を確認して次へ", result: "0.0 km/h・エンジンは回転中" },
   },
   {
-    title: "アクセルを足してスムーズに発進",
-    guide: "1速で1,200〜2,000 rpmを目安に、半クラッチからつなぎ切り、15 km/hまで加速します。",
-    initial: () => scenario(),
-    controls: ["shifter", "clutch", "throttle", "handbrake", "brake"],
-    band: "launch",
+    number: 4,
+    title: "アクセルを足して発進しよう",
+    guide: "1,500〜2,000 rpmを目安に半クラッチで動き出し、15 km/hまで加速します。",
+    initial: scenario, controls: ["shifter", "clutch", "throttle", "handbrake"], band: "launch",
     behind: f => f.state.clutchMode === "slipping" ?
-      "半クラッチは回転差を残しながら車輪に力を渡し、発進時の負荷を和らげます。" :
-      "アクセルを踏むと回転が上がります。同期後は回転と車速がギア比に応じて変わります。",
-    checks: [first, { label: "アクセルで1,200〜2,000 rpm", met: f => f.input.throttle > .05 && rpm(f) >= 1200 && rpm(f) <= 2000 },
-      parking, { label: "半クラッチで動き出す", met: f => f.state.clutchMode === "slipping" && f.state.speed > .05 },
+      "半クラッチは回転差を残しながら力を渡し、急な負荷を和らげます。" :
+      "アクセルで回転を上げて、車輪を動かす力を用意します。",
+    checks: [clutch, first,
+      { label: "クラッチを切ったまま1,500〜2,000 rpmへ", met: f => full(f) && rpm(f) >= 1500 && rpm(f) <= 2000, controls: ["clutch", "throttle"] },
+      { ...parking, controls: ["handbrake", "throttle"] },
+      { label: "半クラッチで動き出す", met: f => f.state.clutchMode === "slipping" && f.state.speed > .05 },
+      { label: "半クラッチで5 km/h付近まで進む", met: f => kmh(f) >= 5 },
       { label: "クラッチをつなぎ切って15 km/h", met: f => connected(f, 15, 1) }],
   },
   {
+    number: 5,
     title: "2速へギアチェンジ",
-    guide: "1速で15〜20 km/h。アクセルを戻し、クラッチを踏んで2速へ。つなぎ直して25 km/hまで加速します。",
-    initial: () => scenario({ gear: 1, speed: 15 / 3.6, parking: 0 }),
-    keepPrevious: true,
+    guide: `1速・${shiftStartSpeed} km/hから練習。クラッチを切って2速へ入れ、${shiftGoalSpeed} km/hまで加速します。`,
+    initial: () => scenario({ gear: 1, speed: shiftStartSpeed / 3.6, parking: 0 }),
     controls: ["shifter", "clutch", "throttle", "brake"],
-    band: "shift",
     behind: f => f.state.gear === 2 ?
-      "同じ車速でも2速は1速よりエンジン回転が低くなります。円盤の回転差が縮むと同期します。" :
-      "クラッチを切ると変速機にかかる力が抜け、シンクロが変速時の軸の回転をそろえます。",
-    checks: [{ label: "1速・15 km/h以上", met: f => f.state.gear === 1 && kmh(f) >= 14.9 },
-      { label: "アクセルを戻す", met: f => f.input.throttle <= .03, pauseAfter: "clutch" }, clutch,
-      { label: "2速に入れる", met: f => f.state.gear === 2 },
-      { label: "つなぎ直して25 km/h", met: f => connected(f, 25, 2) }],
-    hint: (f, check) => check < 4 && full(f) && f.input.throttle > .12 ?
-      "クラッチを切る前にアクセルを戻すと、空ぶかしを防げます。" : undefined,
+      "同じ車速でも2速は回転が低くなります。つなぎ直すと両軸の回転がそろいます。" :
+      "クラッチを切るとエンジンブレーキが抜け、車は惰性で進みます。",
+    checks: [
+      { label: "アクセル0%でクラッチを奥まで踏む", met: f => f.input.throttle <= .03 && full(f), controls: ["clutch"], band: "shift" },
+      { label: "クラッチを切ったまま2速へ", met: f => full(f) && f.state.gear === 2, controls: ["clutch", "shifter"] },
+      { label: `アクセルを足してつなぎ、${shiftGoalSpeed} km/hへ`, met: f => connected(f, shiftGoalSpeed, 2) },
+    ],
   },
   {
+    number: 6,
     title: "坂道発進",
-    guide: "保持したまま2,000〜2,500 rpmへ。半クラッチで車体が沈んだら解除し、8 m先まで登ります。",
+    guide: "ハンドブレーキで保持し、車体が沈む合図を確かめてから解除します。",
     initial: () => scenario({ grade: .10 }),
-    controls: ["shifter", "clutch", "throttle", "handbrake", "brake"],
-    band: "hill",
-    behind: f => f.input.handbrake > 0 && hillSurplus(f) > 220 ?
-      "駆動力が坂の負荷を超えると後ろが沈みます。ハンドブレーキを解除する合図です。" :
-      "坂では重力が車を後ろへ引きます。ハンドブレーキで保持し、半クラッチで上る力を作ります。",
-    checks: [first,
-      { label: "保持したまま2,000〜2,500 rpm", met: f => f.input.handbrake > 0 && rpm(f) >= 2000 && rpm(f) <= 2500 },
-      { label: "駆動力を作り、車体が沈む", met: f => f.input.handbrake > 0 && f.state.speed === 0 &&
-        hillSurplus(f) > 220 && f.suspension > .13, pauseAfter: "handbrake" },
-      { label: "解除して、後退20 cm以内で8 m登る", met: f => f.input.handbrake === 0 &&
-        f.state.engineMode === "running" && f.distance >= hillDistance && f.rollback <= rollbackTolerance }],
-    failure: f => f.rollback > rollbackTolerance ? "先に解除すると後退します。車体が沈んでから解除しましょう。" : undefined,
+    controls: ["shifter", "clutch", "throttle", "handbrake", "brake"], band: "hill",
+    behind: f => f.input.handbrake > 0 && hillSurplus(f) > hillReadySurplus ?
+      "駆動力が坂の抵抗を超え、後ろが沈みます。ハンドブレーキを解除できます。" :
+      "重力は車を後ろへ引きます。半クラッチで坂を上る駆動力を作ります。",
+    checks: [
+      parkingOn,
+      { label: "アクセルで2,000〜2,500 rpmへ", met: f => f.input.handbrake > 0 && rpm(f) >= 2000 && rpm(f) <= 2500, controls: ["throttle"] },
+      { ...clutch, controls: ["clutch", "throttle"] }, first,
+      { label: "半クラッチで沈むところを探す", met: f => f.input.handbrake > 0 && f.state.speed === 0 &&
+        hillSurplus(f) > hillReadySurplus && f.suspension > .13, controls: ["clutch", "throttle"] },
+      { label: "沈んだらハンドブレーキを解除", met: f => f.input.handbrake === 0 },
+      { label: "半クラッチを保ち、5 km/hまで進む", met: f => kmh(f) >= 5, controls: ["throttle", "brake", "handbrake"] },
+      { label: "クラッチをつなぎ切り、8 m登る", met: f => f.input.handbrake === 0 &&
+        connected(f, 0, 1) && f.distance >= hillDistance && f.rollback <= rollbackTolerance },
+    ],
+    failure: f => f.rollback > rollbackTolerance ? "車が後退しました。沈みの合図を待ち、解除後は半クラッチで上る力を保ちましょう。" : undefined,
   },
 ];
 

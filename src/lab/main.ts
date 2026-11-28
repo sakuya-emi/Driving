@@ -1,17 +1,18 @@
 import "./style.css";
 import type { createCockpit } from "./cockpit";
 import { createRoadFallback } from "./road-view";
-import { nextClutchHeat, clutchWarningHeat } from "./clutch-heat";
+import { nextClutchHeat, clutchWarningHeat, nextHeatWarning } from "./clutch-heat";
 import { FIXED_DT, initialState, parameters, RPM_TO_RAD_PER_SECOND, step } from "../physics";
 import type { DriverInput, Gear } from "../physics";
 import { canShift, canStart, startConditions, startClutchMinimum } from "../physics/model";
 import { bindPedals } from "./pedals";
 import { inBiteBand } from "./pedal-travel";
 import { bindShifter } from "./shifter";
+import { bindTap } from "./tap";
 import { setupLessons } from "./lessons";
 import { setupGuide } from "../tutorial/guide";
 import { diagnoseStall } from "../tutorial/steps";
-import { bands, hillSurplus, scenario } from "./lesson-data";
+import { bands, hillForce, hillReadySurplus, hillSurplus, scenario } from "./lesson-data";
 import type { Band, Frame, Control } from "./lesson-data";
 import { setupFullscreen } from "./fullscreen";
 import { setupViewSettings } from "./view-settings";
@@ -60,6 +61,7 @@ let appliedGrade = 0;
 let engineAngle = 0;
 let inputAngle = 0;
 let heat = 0;
+let heatWarning = { elapsed: 0, active: false };
 let previousFrame: number | null = null;
 let remainder = 0;
 let pulseUntil = 0;
@@ -70,7 +72,8 @@ let audio: { context: AudioContext; oscillator: OscillatorNode; gain: GainNode }
 let audible = false;
 let holdAssist = false;
 let guideAssist = true;
-const assistEnabled = () => mode === "guide" ? guideAssist : mode === "free" && holdAssist;
+let lessonAssist = false;
+const assistEnabled = () => mode === "guide" ? guideAssist : mode === "lesson" ? lessonAssist : holdAssist;
 const assist = get("hold-assist");
 
 const plates = ["flywheel", "disc", "pressure"].map(name => document.querySelector(`#inset-${name}`));
@@ -134,24 +137,76 @@ function requestGear(gear: Gear) {
 
 const shifter = bindShifter(get("gate"), get("shifter"), () => state.gear, requestGear);
 
-const tachBands = new Map<Band, { path: SVGPathElement; label: HTMLElement }>();
+const tachBands = new Map<Band, { group: SVGGElement; label: HTMLElement }>();
 const bandNames: Record<Band, string> = { idle: "アイドル", launch: "発進", hill: "坂道", shift: "変速", red: "レッド" };
-const tachAngle = (rpm: number) => -115 + 230 * Math.max(0, Math.min(rpm / 8000, 1));
+const svgNamespace = "http://www.w3.org/2000/svg";
+const tachAngle = (rpm: number) => -114 + 228 * Math.max(0, Math.min(rpm / 8000, 1));
+function tickPoint(rpm: number, radius: number) {
+  const radians = tachAngle(rpm) * Math.PI / 180;
+  return [63 + radius * Math.sin(radians), 60 - radius * Math.cos(radians)];
+}
+function arc(low: number, high: number, radius: number) {
+  const largeArc = tachAngle(high) - tachAngle(low) > 180 ? 1 : 0;
+  return `M${tickPoint(low, radius)}A${radius} ${radius} 0 ${largeArc} 1 ${tickPoint(high, radius)}`;
+}
+get("tach-scale").setAttribute("d", arc(0, 8000, 35));
+for (let tick = 0; tick <= 8; tick++) {
+  const rpm = tick * 1000;
+  const mark = document.createElementNS(svgNamespace, "path");
+  mark.setAttribute("d", `M${tickPoint(rpm, 38)}L${tickPoint(rpm, 42)}`);
+  mark.setAttribute("class", "tach-tick");
+  const label = document.createElementNS(svgNamespace, "text");
+  const [x, y] = tickPoint(rpm, 50);
+  label.setAttribute("x", String(x));
+  label.setAttribute("y", String(y + 3));
+  label.setAttribute("text-anchor", "middle");
+  label.textContent = String(tick);
+  get("tach-ticks").append(mark, label);
+}
 for (const band of Object.keys(bands) as Band[]) {
-  const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+  const group = document.createElementNS(svgNamespace, "g");
   const [low, high] = bands[band];
-  const point = (rpm: number) => {
-    const radians = tachAngle(rpm) * Math.PI / 180;
-    return `${44 + 24 * Math.sin(radians)},${39 - 24 * Math.cos(radians)}`;
-  };
-  path.setAttribute("d", `M${point(low + 50)}A24 24 0 0 1 ${point(high - 50)}`);
-  path.setAttribute("class", `tach-band band-${band}`);
-  get("tach-bands").append(path);
+  group.setAttribute("class", `band-${band}`);
+  const name = `${bandNames[band]} ${low.toLocaleString("ja-JP")}–${high.toLocaleString("ja-JP")}`;
+  const title = document.createElementNS(svgNamespace, "title");
+  title.textContent = `${name} rpm`;
+  group.append(title);
+  for (const [name, radius] of [["current-ring", 31], ["band", 35], ["target-mark", 44]] as const) {
+    const path = document.createElementNS(svgNamespace, "path");
+    path.setAttribute("d", arc(low + 20, high - 20, radius));
+    path.setAttribute("class", `tach-${name}`);
+    group.append(path);
+  }
+  get("tach-bands").append(group);
   const label = document.createElement("li");
   label.className = `band-${band}`;
-  label.textContent = `${bandNames[band]} ${low.toLocaleString("ja-JP")}–${high.toLocaleString("ja-JP")}`;
+  label.textContent = name;
   get("tach-labels").append(label);
-  tachBands.set(band, { path, label });
+  tachBands.set(band, { group, label });
+}
+
+function renderTach(rpm: number) {
+  const target = coach()?.band() ?? (mode === "free" && controls.grade > 0 && Math.abs(state.speed) < .025 ? "hill" : undefined);
+  let current: Band | undefined;
+  for (const [key, { group, label }] of tachBands) {
+    const [low, high] = bands[key];
+    const inBand = rpm >= low && rpm < high;
+    if (inBand) current = key;
+    for (const node of [group, label]) {
+      node.classList.toggle("current", inBand);
+      node.classList.toggle("target", key === target);
+    }
+  }
+  const currentLabel = get("tach-current");
+  currentLabel.hidden = !current;
+  if (current) {
+    currentLabel.className = `band-${current}`;
+    text(currentLabel, `現在 ${bandNames[current]}`);
+  }
+  const targetLabel = get("tach-target");
+  targetLabel.hidden = !target;
+  if (target) text(targetLabel, `目標 ${bandNames[target]}`);
+  needle?.setAttribute("transform", `rotate(${tachAngle(rpm)} 63 60)`);
 }
 
 function render() {
@@ -160,20 +215,28 @@ function render() {
   text(get("cockpit-speed"), (Math.abs(state.speed) < 0.05 / 3.6 ? 0 : state.speed * 3.6).toFixed(1));
   text(get("distance"), distance.toFixed(1));
   text(get("energy"), (heat / 1000).toFixed(1));
-  text(get("wheel-force"), `車輪に伝わる力 ${Math.round(state.wheelTorque / parameters.vehicle.tireRadius)} N`);
+  const drivingForce = state.wheelTorque / parameters.vehicle.tireRadius;
+  text(get("wheel-force"), `駆動力 ${Math.round(drivingForce)} N`);
+  const hillHeld = controls.grade > 0 && controls.handbrake > 0 && Math.abs(state.speed) < .025 && state.engineMode === "running";
+  const gravity = hillForce({ state, input: controls, distance });
+  const hillCue = get("hill-release");
+  const canRelease = hillHeld && drivingForce - gravity > hillReadySurplus && suspension > .13;
+  hillCue.hidden = !hillHeld;
+  hillCue.classList.toggle("ready", canRelease);
+  if (hillHeld) text(hillCue, canRelease ? "車体が沈みました · 解除できます" : `坂の重力 ${Math.round(gravity)} N`);
   text(get("gear-value"), state.gear === 0 ? "N" : String(state.gear));
   status.dataset.mode = state.clutchMode;
   text(status, { disconnected: "切断", locked: "同期", slipping: "滑り" }[state.clutchMode]);
   status.hidden = state.engineMode === "stalled";
   const stopped = state.engineMode === "stalled";
-  starter.hidden = get("stall").hidden = !stopped;
+  get("stall").hidden = !stopped;
   text(get("stall"), stallReason ? "エンスト" : "エンジン停止");
   const checks = startConditions({ ...controls, gear: state.gear });
   const starting = stopped && allowed("starter");
+  starter.hidden = !starting;
   const ready = state.gear === controls.gear && checks.neutral && checks.clutch && checks.stoppedByBrake;
   starter.setAttribute("aria-disabled", String(!ready));
   get("start-checks").hidden = !starting;
-  get("guide-start").hidden = mode !== "guide" || !starting;
   text(get("start-gear"), checks.neutral ? "✓ N" : `ギア ${state.gear} → N`);
   const actual = Number(pedals.clutch.getAttribute("aria-valuenow"));
   const target = Math.round(startClutchMinimum * 100);
@@ -186,17 +249,10 @@ function render() {
   get("stall-continue").hidden = !stalledPause;
   get("stall-restart").hidden = !stopped || !stallReason ||
     (mode !== "free" && !(mode === "lesson" && lesson.inHandoff()));
-  inset.classList.toggle("heat-warning", heat >= clutchWarningHeat);
-  get("heat-warning").hidden = heat < clutchWarningHeat;
-  const selectedBand = coach()?.band();
-  for (const [key, {path, label}] of tachBands) {
-    const selected = key === selectedBand;
-    path.classList.toggle("target", selected);
-    label.classList.toggle("target", selected);
-  }
-  const goalBand = selectedBand ? bands[selectedBand] : undefined;
-  needle?.classList.toggle("on-target", Boolean(goalBand && rpm >= goalBand[0] && rpm <= goalBand[1]));
-  needle?.setAttribute("transform", `rotate(${tachAngle(rpm)} 44 39)`);
+  inset.classList.toggle("heat-warning", heatWarning.active);
+  get("heat-warning").hidden = !heatWarning.active;
+  get("simulation-paused").hidden = !stalledPause && !(mode === "lesson" && !lesson.armed());
+  renderTach(rpm);
 
   const clearance = 10 + 60 * Math.max(0, (controls.clutch - parameters.clutch.bitePedal) /
     (1 - parameters.clutch.bitePedal));
@@ -235,8 +291,9 @@ function frame(now: number) {
   while (remainder >= FIXED_DT) {
     pedalInput.advance(FIXED_DT);
     remainder -= FIXED_DT;
-    if (coach()?.armed() === false || stalledPause) {
+    if ((mode === "lesson" && !lesson.armed()) || stalledPause) {
       heat = nextClutchHeat(heat, 0, FIXED_DT);
+      heatWarning = nextHeatWarning(heatWarning, heat, 0, FIXED_DT);
       continue;
     }
     const demonstration = mode === "lesson" ? lesson.beforeTick() : undefined;
@@ -257,7 +314,9 @@ function frame(now: number) {
       if (mode === "free" || (mode === "lesson" && lesson.inHandoff())) text(message, stallReason);
     }
     if (before.engineMode === "stalled" && state.engineMode === "running") { stallReason = ""; text(message, ""); }
-    heat = nextClutchHeat(heat, state.slipEnergy - before.slipEnergy, FIXED_DT);
+    const slipEnergy = state.slipEnergy - before.slipEnergy;
+    heat = nextClutchHeat(heat, slipEnergy, FIXED_DT);
+    heatWarning = nextHeatWarning(heatWarning, heat, slipEnergy, FIXED_DT);
     engineAngle = (engineAngle + state.engineSpeed * FIXED_DT * 8) % 360;
     inputAngle = (inputAngle + (state.transmissionSpeed ?? 0) * FIXED_DT * 8) % 360;
     const displacement = (before.speed + state.speed) / 2 * FIXED_DT;
@@ -292,44 +351,18 @@ function renderAssist() {
   text(assist, enabled ? "保持 オン" : "保持 オフ");
   if (!enabled) pedalInput.releaseUnheld();
 }
-assist.addEventListener("click", () => {
+bindTap(assist, () => {
   if (mode === "guide") guideAssist = !guideAssist;
+  if (mode === "lesson") lessonAssist = !lessonAssist;
   if (mode === "free") holdAssist = !holdAssist;
   renderAssist();
 });
-function bindConcurrentTap(button: HTMLElement, action: () => void, activateOnPress = false) {
-  let touch: { id: number; x: number; y: number } | undefined;
-  let lastTouch = -Infinity;
-  // A second finger does not always produce a synthetic click while a pedal
-  // already owns the primary touch. Use that finger's pointer events directly.
-  button.addEventListener("pointerdown", event => {
-    if (event.pointerType !== "touch" || touch) return;
-    touch = { id: event.pointerId, x: event.clientX, y: event.clientY };
-    button.setPointerCapture(event.pointerId);
-    if (activateOnPress) { lastTouch = performance.now(); action(); }
-  });
-  button.addEventListener("pointerup", event => {
-    if (touch?.id !== event.pointerId) return;
-    const moved = Math.hypot(event.clientX - touch.x, event.clientY - touch.y);
-    touch = undefined;
-    lastTouch = performance.now();
-    if (!activateOnPress && moved <= 16) action();
-  });
-  for (const type of ["pointercancel", "lostpointercapture"] as const) {
-    button.addEventListener(type, event => { if (touch?.id === event.pointerId) touch = undefined; });
-  }
-  button.addEventListener("click", event => {
-    if (event.detail > 0 && performance.now() - lastTouch < 450) return;
-    action();
-  });
-}
-
 function toggleParking() {
   if (!allowed("handbrake")) return;
   coach()?.touch("handbrake");
   updateControls({ handbrake: Number(controls.handbrake === 0) });
 }
-bindConcurrentTap(handbrake, toggleParking);
+bindTap(handbrake, toggleParking);
 grade.addEventListener("click", () => updateControls({ grade: controls.grade >= .10 ? 0 : controls.grade + .05 }));
 function requestStart() {
   if (!allowed("starter") || state.engineMode !== "stalled") return;
@@ -344,7 +377,7 @@ function requestStart() {
   starterQueued = true;
   stalledPause = false;
 }
-bindConcurrentTap(starter, requestStart, true);
+bindTap(starter, requestStart, true);
 get("stall-continue").addEventListener("click", () => {
   stalledPause = false;
   text(message, "");
@@ -358,6 +391,7 @@ function restore(frame: Frame, retainPedals = false) {
   appliedGrade = frame.input.grade;
   engineAngle = inputAngle = remainder = pulseUntil = suspension = 0;
   heat = frame.heat ?? 0;
+  heatWarning = { elapsed: 0, active: false };
   starterQueued = stalledPause = false;
   stallReason = "";
   updateControls({ ...frame.input, ...(retainPedals ? {} : { clutch: 0, brake: 0, throttle: 0 }), starter: false });
@@ -422,15 +456,23 @@ function setMode(next: Mode) {
   if (mode === "lesson") lesson.setActive(true);
   if (mode === "free") restore(scenario({ stopped: true, grade: previousGrade }));
   get("grade").inert = mode !== "free";
-  get("hold-assist").inert = mode === "lesson";
   text(get("free-drive"), mode === "free" ? "チュートリアル" : "自由練習");
   renderAssist();
 }
-lesson = setupLessons(restore, () => setMode("free"));
+lesson = setupLessons(restore, () => setMode("free"), assistEnabled);
 guide = setupGuide(restore, () => setMode("free"));
-get("free-drive").addEventListener("click", () => setMode(mode === "free" ? "guide" : "free"));
-get("open-lessons").addEventListener("click", () => setMode("lesson"));
-get("return-guide").addEventListener("click", () => setMode("guide"));
+for (const name of ["guide", "lesson"] as const) {
+  const toggle = get(`${name}-toggle`);
+  const details = get(`${name}-details`);
+  bindTap(toggle, () => {
+    details.hidden = !details.hidden;
+    toggle.setAttribute("aria-expanded", String(!details.hidden));
+    text(toggle, details.hidden ? "詳細を開く" : "折りたたむ");
+  });
+}
+bindTap(get("free-drive"), () => setMode(mode === "free" ? "guide" : "free"));
+bindTap(get("open-lessons"), () => setMode("lesson"));
+bindTap(get("return-guide"), () => setMode("guide"));
 setMode("guide");
 render();
 setupFullscreen(cockpitRoot, interruptInput);
